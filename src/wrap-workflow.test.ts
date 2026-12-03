@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, test } from "vitest";
-import { describeMachine, runAgent, wrapWorkflow, type AgentTraceEvent } from "./index.js";
+import { describeMachine } from "./describe/index.js";
+import { runAgent, wrapWorkflow, type AgentTraceEvent } from "./index.js";
 import { canReach, createRecorder, RecordingDivergenceError } from "./testing/index.js";
 
 interface Ticket {

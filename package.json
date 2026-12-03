@@ -79,6 +79,16 @@
         "default": "./dist/ai-sdk.cjs"
       }
     },
+    "./describe": {
+      "import": {
+        "types": "./dist/describe.d.mts",
+        "default": "./dist/describe.mjs"
+      },
+      "require": {
+        "types": "./dist/describe.d.cts",
+        "default": "./dist/describe.cjs"
+      }
+    },
     "./evals": {
       "import": {
         "types": "./dist/evals.d.mts",

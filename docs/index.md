@@ -26,7 +26,6 @@ Stately Agent is XState plus typed model requests, decisions, and host executors
 | `createAgentRuntime`                        | Advanced, own the loop: bind executors, expose one durable transition loop            |
 | `agent.act`                                 | Send any number of the state's events from one tool loop ([Acting on events](act.md)) |
 | `getInteraction` / `eventFromInteraction`   | Render and validate human interactions                                                |
-| `describeMachine`                           | Render a machine as plain text for a model, or as a Mermaid diagram                   |
 | `wrapWorkflow`                              | Wrap an existing async workflow, unchanged, as a machine                              |
 | `isAgentIdle`                               | Distinguish a human wait from a stuck settled machine                                 |
 | `ContextOf` / `EventOf` / other `*Of` types | Extract setup and machine types                                                       |
@@ -39,6 +38,7 @@ Stately Agent is XState plus typed model requests, decisions, and host executors
 | `@statelyai/agent/evals`       | Trace analytics: `foldTraces`, `traceCoverage`, `repeatRuns`, `judgeAgreement`                                     |
 | `@statelyai/agent/testing`     | `checkParity`, `compareRuns`, `canReach`, `lintAgentMachine`, `checkConformance`; lower level: trajectories, seams |
 | `@statelyai/agent/log`         | The event log: `replay`, `forkEventLog`, `getDecisionAttempts`, hand-built entries, stores                         |
+| `@statelyai/agent/describe`    | `describeMachine`: a machine as plain text for a model, or as a Mermaid diagram                                    |
 | `@statelyai/agent/ai-sdk`      | `createAiSdkExecutors`: the Vercel AI SDK adapter, for language and decision models                                |
 | `@statelyai/agent/openai`      | Executors over the raw `openai` package                                                                            |
 | `@statelyai/agent/tanstack-ai` | `createTanStackAiExecutors`, the TanStack AI adapter                                                               |
