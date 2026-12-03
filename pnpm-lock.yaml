@@ -106,8 +106,8 @@ importers:
         specifier: ^5.1.1
         version: 5.1.1(@opentelemetry/api@1.10.0)(@types/node@22.20.5)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       xstate:
-        specifier: 6.0.0-beta.4
-        version: 6.0.0-beta.4
+        specifier: 6.0.0-beta.8
+        version: 6.0.0-beta.8
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -155,10 +155,10 @@ importers:
         version: 6.0.2
       '@xstate/store':
         specifier: ^4.3.0
-        version: 4.3.0(xstate@6.0.0-beta.4)
+        version: 4.3.0(xstate@6.0.0-beta.8)
       '@xstate/store-react':
         specifier: ^2.1.0
-        version: 2.1.0(react@19.3.1)(xstate@6.0.0-beta.4)
+        version: 2.1.0(react@19.3.1)(xstate@6.0.0-beta.8)
       ai:
         specifier: ^7.0.177
         version: 7.0.177(zod@4.6.7)
@@ -190,8 +190,8 @@ importers:
         specifier: ^8.23.0
         version: 8.23.0
       xstate:
-        specifier: 6.0.0-beta.4
-        version: 6.0.0-beta.4
+        specifier: 6.0.0-beta.8
+        version: 6.0.0-beta.8
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -251,8 +251,8 @@ importers:
         specifier: ^7.0.177
         version: 7.0.177(zod@4.6.7)
       xstate:
-        specifier: 6.0.0-beta.4
-        version: 6.0.0-beta.4
+        specifier: 6.0.0-beta.8
+        version: 6.0.0-beta.8
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -279,8 +279,8 @@ importers:
         specifier: ^7.0.177
         version: 7.0.177(zod@4.6.7)
       xstate:
-        specifier: 6.0.0-beta.4
-        version: 6.0.0-beta.4
+        specifier: 6.0.0-beta.8
+        version: 6.0.0-beta.8
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -314,10 +314,10 @@ importers:
         version: 5.108.1(@types/react@19.3.0)(react@19.3.1)
       '@xstate/store':
         specifier: ^4.3.0
-        version: 4.3.0(xstate@6.0.0-beta.4)
+        version: 4.3.0(xstate@6.0.0-beta.8)
       '@xstate/store-react':
         specifier: ^2.1.0
-        version: 2.1.0(react@19.3.1)(xstate@6.0.0-beta.4)
+        version: 2.1.0(react@19.3.1)(xstate@6.0.0-beta.8)
       ai:
         specifier: ^7.0.177
         version: 7.0.177(zod@4.6.7)
@@ -331,8 +331,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       xstate:
-        specifier: 6.0.0-beta.4
-        version: 6.0.0-beta.4
+        specifier: 6.0.0-beta.8
+        version: 6.0.0-beta.8
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -361,8 +361,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       xstate:
-        specifier: 6.0.0-beta.4
-        version: 6.0.0-beta.4
+        specifier: 6.0.0-beta.8
+        version: 6.0.0-beta.8
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -6528,8 +6528,8 @@ packages:
   xstate@5.33.4:
     resolution: {integrity: sha512-eGNMu3BNqU0Z85P+ouYG5OCZqIABU+QsW6vUieFt9p9gOGs3C+BL10Exg7XdRPSXPQKlP6XoYpYf93r9VmW8mQ==}
 
-  xstate@6.0.0-beta.4:
-    resolution: {integrity: sha512-sGFj6r5YOVqYepCtv1VVksodsFYMhAWKAvRGiK2/6sTJh9ZOZV8K27FESE+tMvpWE2tDRHsKHUbxny3adn/ZcA==}
+  xstate@6.0.0-beta.8:
+    resolution: {integrity: sha512-uYBP4iJIe9kwvRRMgAbdXeItaFEucJcnStBg2afj6Q25qdf4NwsnuIPRGn1Xz7fsvuQa2i4/YhHxHlpSywmGxw==}
     hasBin: true
 
   xxhash-wasm@1.1.0:
@@ -9926,16 +9926,16 @@ snapshots:
 
   '@workflow/serde@4.1.0-beta.2': {}
 
-  '@xstate/store-react@2.1.0(react@19.3.1)(xstate@6.0.0-beta.4)':
+  '@xstate/store-react@2.1.0(react@19.3.1)(xstate@6.0.0-beta.8)':
     dependencies:
-      '@xstate/store': 4.3.0(xstate@6.0.0-beta.4)
+      '@xstate/store': 4.3.0(xstate@6.0.0-beta.8)
       react: 19.3.1
     transitivePeerDependencies:
       - xstate
 
-  '@xstate/store@4.3.0(xstate@6.0.0-beta.4)':
+  '@xstate/store@4.3.0(xstate@6.0.0-beta.8)':
     optionalDependencies:
-      xstate: 6.0.0-beta.4
+      xstate: 6.0.0-beta.8
 
   '@yuku-toolchain/darwin-arm64@0.28.1':
     optional: true
@@ -12569,7 +12569,7 @@ snapshots:
 
   xstate@5.33.4: {}
 
-  xstate@6.0.0-beta.4: {}
+  xstate@6.0.0-beta.8: {}
 
   xxhash-wasm@1.1.0: {}
 

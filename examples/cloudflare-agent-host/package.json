@@ -15,7 +15,7 @@
     "@statelyai/agent": "workspace:*",
     "agents": "^0.33.0",
     "ai": "^7.0.177",
-    "xstate": "6.0.0-beta.4",
+    "xstate": "6.0.0-beta.8",
     "zod": "^4.6.7"
   },
   "devDependencies": {
