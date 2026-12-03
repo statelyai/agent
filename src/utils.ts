@@ -345,6 +345,43 @@ export function isStandardSchema(value: unknown): value is StandardSchemaV1 {
   );
 }
 
+// Keywords that mark a plain object as a JSON Schema document.
+const JSON_SCHEMA_KEYWORDS = [
+  "type",
+  "properties",
+  "$schema",
+  "$ref",
+  "anyOf",
+  "oneOf",
+  "allOf",
+  "enum",
+  "const",
+  "items",
+] as const;
+
+/**
+ * True for a plain JSON Schema object, such as the `inputSchema` an MCP server
+ * lists for a tool: a plain object with a JSON Schema keyword, and neither a
+ * Standard Schema nor an SDK schema wrapper (which carries `jsonSchema`).
+ */
+export function isRawJsonSchema(value: unknown): value is Record<string, unknown> {
+  return (
+    isPlainObject(value) &&
+    !("~standard" in value) &&
+    !("jsonSchema" in value) &&
+    JSON_SCHEMA_KEYWORDS.some((keyword) => keyword in value)
+  );
+}
+
+/**
+ * The JSON Schema for a tool's `inputSchema`: a Standard Schema's converted
+ * schema, or a raw JSON Schema object as given. `undefined` for anything else.
+ */
+export function getToolInputJsonSchema(inputSchema: unknown): Record<string, unknown> | undefined {
+  if (isStandardSchema(inputSchema)) return getJsonSchemaSync(inputSchema);
+  return isRawJsonSchema(inputSchema) ? inputSchema : undefined;
+}
+
 /** Targets asked of a Standard JSON Schema converter, in order of preference. */
 const JSON_SCHEMA_TARGETS = ["draft-2020-12", "draft-07"] as const;
 

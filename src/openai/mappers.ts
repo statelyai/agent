@@ -27,7 +27,7 @@ import type {
   DataContent,
   ToolResultPart,
 } from "../types.js";
-import { getJsonSchemaSync, isStandardSchema } from "../utils.js";
+import { getJsonSchemaSync, getToolInputJsonSchema } from "../utils.js";
 
 // ─── Request → OpenAI param mapping (pure, unit-testable) ───
 
@@ -222,8 +222,7 @@ export function toOpenAiTools(tools: AgentTools): FunctionTool[] {
         type: "function" as const,
         name,
         description: staticDescription(descriptor),
-        parameters:
-          (isStandardSchema(inputSchema) ? getJsonSchemaSync(inputSchema) : undefined) ?? {},
+        parameters: getToolInputJsonSchema(inputSchema) ?? {},
         strict: false,
       },
     ];

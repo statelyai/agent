@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { StandardSchemaV1 } from "./types.js";
 import { getJsonSchemaSync, getJsonSchema } from "./utils.js";
-import { getAgentOutputMode, providerOutputSchema } from "./text-logic.js";
+import { createTextLogic, getAgentOutputMode, providerOutputSchema } from "./text-logic.js";
 import { parseAgentEvent } from "./events.js";
 import { setupAgent } from "./setup-agent.js";
 import { canReach } from "./testing/index.js";
@@ -127,5 +127,27 @@ describe("callable Standard Schemas (ArkType)", () => {
     expect(() => parseAgentEvent(machine, { type: "DECIDE", decision: "maybe" })).toThrow(
       /invalid value/,
     );
+  });
+});
+
+describe("an object output schema with no JSON Schema converter", () => {
+  test("the validation error says why the request ran as text", async () => {
+    const objectOnly: StandardSchemaV1<{ decision: string }> = {
+      "~standard": {
+        version: 1,
+        vendor: "no-json-schema",
+        validate: (value: unknown) =>
+          isDecision(value) ? { value } : { issues: [{ message: "Expected Object" }] },
+      },
+    };
+    expect(getAgentOutputMode(objectOnly)).toBe("text");
+    const logic = createTextLogic({
+      model: "m",
+      prompt: "decide",
+      schemas: { output: objectOnly },
+    });
+    await expect(
+      logic.execute(undefined, { generateText: async () => ({ result: "approve" }) }),
+    ).rejects.toThrow(/Expected Object\. The output schema exposes no JSON Schema/);
   });
 });

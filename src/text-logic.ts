@@ -372,6 +372,29 @@ const stringOutputSchema: StandardSchemaV1<string> = {
 
 const noInputSchema = passthroughSchema as StandardSchemaV1<undefined>;
 
+/**
+ * Validates a request's output. A schema with no Standard JSON Schema converter
+ * (a plain Valibot object, for example) makes the request run as plain text,
+ * so a schema that expects an object then rejects the model's text. The error
+ * says why, and how to get structured output.
+ */
+function validateTextOutput<T>(schema: StandardSchemaV1<T>, output: unknown): T {
+  try {
+    return validateSchemaSync(schema, output);
+  } catch (error) {
+    if (typeof output === "string" && readJsonSchemaInput(schema) === undefined) {
+      throw new Error(
+        `${(error as Error).message}. The output schema exposes no JSON Schema ` +
+          "(Standard JSON Schema, `~standard.jsonSchema`), so the request ran as plain text. " +
+          "For structured output, use a schema that has one: Zod 4, or Valibot wrapped " +
+          "with `toStandardJsonSchema` from `@valibot/to-json-schema`.",
+        { cause: error },
+      );
+    }
+    throw error;
+  }
+}
+
 // Builds the unbound `agent.generateText`/`agent.streamText` builtin actor logic registered by setupAgent.
 function createBuiltinTextActor(
   src: typeof GENERATE_TEXT_ACTOR | typeof STREAM_TEXT_ACTOR,
@@ -407,7 +430,7 @@ function createBuiltinTextActor(
       );
 
       return {
-        result: validateSchemaSync(outputSchema, output),
+        result: validateTextOutput(outputSchema, output),
         messages: responseMessagesOf(raw),
       };
     },
@@ -679,7 +702,7 @@ export function createTextLogic<
       );
 
       return {
-        result: validateSchemaSync<TOutput>(schemas.output, output),
+        result: validateTextOutput<TOutput>(schemas.output, output),
         messages: responseMessagesOf(result),
       };
     },
@@ -699,7 +722,7 @@ export function createTextLogic<
       );
 
       return {
-        result: validateSchemaSync<TOutput>(schemas.output, output),
+        result: validateTextOutput<TOutput>(schemas.output, output),
         messages: responseMessagesOf(raw),
       };
     },
