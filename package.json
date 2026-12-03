@@ -35,6 +35,9 @@
       "ai-sdk": [
         "./dist/ai-sdk.d.mts"
       ],
+      "describe": [
+        "./dist/describe.d.mts"
+      ],
       "evals": [
         "./dist/evals.d.mts"
       ],
