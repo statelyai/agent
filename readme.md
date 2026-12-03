@@ -50,7 +50,7 @@ Stately Agent 2 is in alpha. APIs may change before the stable release.
 pnpm add @statelyai/agent@2.0.0-alpha.41 xstate@6.0.0-beta.2 zod
 ```
 
-The published `2.0.0-alpha.41` requires exactly `xstate@6.0.0-beta.2`. From the next release, the package accepts `xstate@6.0.0-beta.8` or any later 6.x release, so `xstate@beta` installs a supported version.
+The published `2.0.0-alpha.41` requires exactly `xstate@6.0.0-beta.2`. From the next release, the package's peer range is `^6.0.0-beta.8`: XState `6.0.0-beta.8`, a later `6.0.0` prerelease, or a stable 6.x release (not a prerelease of a later version, such as `6.1.0-beta.0`). Install an exact supported version, not the `beta` dist-tag.
 
 For the optional Vercel AI SDK executor:
 
