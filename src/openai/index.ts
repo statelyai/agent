@@ -226,8 +226,6 @@ const RESPONSES_SHARED_SETTINGS = [
 // Responses API parameters with no Chat Completions equivalent. They pass
 // through on Responses calls and are dropped, with a warning, on Chat calls.
 const RESPONSES_ONLY_SETTINGS = [
-  "background",
-  "conversation",
   "include",
   "max_tool_calls",
   "previous_response_id",
@@ -237,6 +235,11 @@ const RESPONSES_ONLY_SETTINGS = [
 
 const isResponsesOnlySetting = (key: string): boolean =>
   (RESPONSES_ONLY_SETTINGS as readonly string[]).includes(key);
+
+// Responses API parameters this adapter cannot honor. It waits for each
+// response (`background` returns before the answer exists) and replays tool
+// turns itself (a `conversation` already stores them, so they would repeat).
+const UNSUPPORTED_RESPONSES_SETTINGS = ["background", "conversation"];
 
 /** Chat Completions settings `toResponsesSettings` renames onto the Responses API. */
 const RESPONSES_TRANSLATED_SETTINGS = [
@@ -278,6 +281,13 @@ function toResponsesSettings(settings: OpenAiCallSettings, warned: Set<string>) 
     }
     if (warned.has(key)) continue;
     warned.add(key);
+    if (UNSUPPORTED_RESPONSES_SETTINGS.includes(key)) {
+      console.warn(
+        `@statelyai/agent/openai: \`${key}\` is not supported, so it was dropped from this call. ` +
+          "The adapter waits for each response and replays tool turns itself.",
+      );
+      continue;
+    }
     console.warn(
       `@statelyai/agent/openai: \`${key}\` is a Chat Completions setting with no Responses API ` +
         `equivalent, so it was dropped from this call. A request's \`seed\` and \`stopSequences\` ` +
@@ -808,7 +818,7 @@ export function createOpenAiExecutors(options: CreateOpenAiExecutorsOptions): Op
         ? Math.max(1, Math.floor(request.maxSteps))
         : 1;
     const input = toResponsesInput(toOpenAiMessages(request));
-    const toolChoice = toOpenAiToolChoice(request.toolChoice);
+    const toolChoice = toOpenAiToolChoice(request.toolChoice, request.tools);
     let response: Response;
     let usage: AgentCallUsage | undefined;
     let step = 0;
@@ -1011,8 +1021,10 @@ export function createOpenAiExecutors(options: CreateOpenAiExecutorsOptions): Op
       {
         model: resolveModel(request.model),
         messages: toOpenAiMessages(request),
-        ...callSettings(options, request),
-        ...toOpenAiCallSettings(request),
+        ...withoutResponsesOnly(
+          { ...callSettings(options, request), ...toOpenAiCallSettings(request) },
+          warnedSettings,
+        ),
         stream: true,
         // Chat Completions omits usage from a stream unless asked, so ask —
         // it arrives on a final chunk with no choices.

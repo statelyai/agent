@@ -17,6 +17,7 @@ import type {
   ResponseInputContent,
   ResponseInputItem,
   Tool,
+  ToolChoiceTypes,
 } from "openai/resources/responses/responses.js";
 import type { AgentFinishReason, AgentTextRequest } from "../text-logic.js";
 import type { AgentEventDescriptor } from "../events.js";
@@ -248,13 +249,19 @@ function isBuiltInTool(descriptor: AgentTool): boolean {
  * `'auto'`/`'none'`/`'required'` are OpenAI's own vocabulary and pass through.
  * `undefined` stays `undefined`, so the key is omitted.
  */
-export function toOpenAiToolChoice(toolChoice: AgentToolChoice | undefined) {
+export function toOpenAiToolChoice(toolChoice: AgentToolChoice | undefined, tools?: AgentTools) {
   if (toolChoice === undefined) {
     return undefined;
   }
-  return typeof toolChoice === "object"
-    ? { type: "function" as const, name: toolChoice.name }
-    : toolChoice;
+  if (typeof toolChoice !== "object") {
+    return toolChoice;
+  }
+  // A named built-in tool is chosen by its type; there is no function by that name.
+  const named = tools?.[toolChoice.name];
+  if (named && isBuiltInTool(named)) {
+    return { type: (named as { type: string }).type } as ToolChoiceTypes;
+  }
+  return { type: "function" as const, name: toolChoice.name };
 }
 
 /** One Responses API function tool per candidate decision event — the

@@ -1002,7 +1002,14 @@ export function providerOutputSchema(
       },
       jsonSchema: {
         input: (options?: Record<string, unknown>) => {
-          const innerJson = readJsonSchemaInput(inner, options);
+          // A caller may ask for a draft the inner converter does not support
+          // (the AI SDK asks for draft-07); fall back to the drafts it does.
+          let innerJson: unknown;
+          try {
+            innerJson = readJsonSchemaInput(inner, options);
+          } catch {
+            innerJson = readJsonSchemaInput(inner);
+          }
           return innerJson instanceof Promise ? innerJson.then(buildJson) : buildJson(innerJson);
         },
       },

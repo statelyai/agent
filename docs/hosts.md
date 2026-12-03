@@ -113,7 +113,9 @@ await runAgent(machine, { executors, input });
 - `max_completion_tokens` becomes `max_output_tokens`.
 - `verbosity` becomes `text.verbosity`.
 - Settings the Responses API shares by name, such as `temperature` and `service_tier`, pass through.
-- Responses-only parameters pass through: `previous_response_id`, `include`, `truncation`, `reasoning` (merged with `reasoning_effort`), `background`, `conversation`, and `max_tool_calls`. On a Chat Completions call they are dropped, with one `console.warn` per key.
+- Responses-only parameters pass through: `previous_response_id`, `include`, `truncation`, `reasoning` (merged with `reasoning_effort`), and `max_tool_calls`. On a Chat Completions call they are dropped, with one `console.warn` per key.
+- `background` and `conversation` are dropped with a warning. The adapter waits for each response, and it replays tool turns itself, which a stored conversation would repeat.
+- A named `toolChoice` that points at a built-in tool selects it by type, such as `{ type: "file_search" }`.
 - Chat-only settings, such as `seed`, `stop`, `logprobs`, and `prediction`, are dropped. This includes a request's `seed` and `stopSequences`. Each dropped key logs one `console.warn` per `createOpenAiExecutors` instance.
 - `store` defaults to `false`, matching Chat Completions.
 - A tool with a `type` other than `function` and no `execute`, such as `{ type: "web_search" }`, is a built-in tool and is sent as given on the Responses API. On a Chat Completions call it throws.

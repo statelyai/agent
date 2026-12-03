@@ -262,6 +262,55 @@ describe("createOpenAiExecutors: Responses API parameters and built-in tools", (
     expect(create.mock.calls[0]![0].tools).toEqual([{ type: "web_search" }]);
   });
 
+  test("background and conversation are dropped with a warning", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const create = vi.fn(async (_params: any) => responseWith([textOutput("hi")]));
+    const { generateText } = createOpenAiExecutors({
+      client: stubResponsesClient(create),
+      api: "responses",
+      settings: () => ({ background: true, conversation: "conv_1" }) as never,
+    });
+
+    await generateText(textRequest());
+
+    expect(create.mock.calls[0]![0]).not.toHaveProperty("background");
+    expect(create.mock.calls[0]![0]).not.toHaveProperty("conversation");
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("`background` is not supported"));
+    warn.mockRestore();
+  });
+
+  test("a streamed Chat Completions call drops Responses-only settings", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const create = vi.fn(async (_params: any) =>
+      (async function* () {
+        yield { choices: [{ index: 0, delta: { content: "hi" }, finish_reason: "stop" }] };
+      })(),
+    );
+    const { streamText } = createOpenAiExecutors({
+      client: stubClient(create),
+      settings: () => ({ previous_response_id: "resp_1" }),
+    });
+
+    await streamText(textRequest());
+
+    expect(create.mock.calls[0]![0]).not.toHaveProperty("previous_response_id");
+    warn.mockRestore();
+  });
+
+  test("a named choice of a built-in tool selects it by type", async () => {
+    const create = vi.fn(async (_params: any) => responseWith([textOutput("hi")]));
+    const { generateText } = createOpenAiExecutors({ client: stubResponsesClient(create) });
+
+    await generateText(
+      textRequest({
+        tools: { files: { type: "file_search", vector_store_ids: ["vs_1"] } },
+        toolChoice: { type: "tool", name: "files" },
+      }),
+    );
+
+    expect(create.mock.calls[0]![0].tool_choice).toEqual({ type: "file_search" });
+  });
+
   test("a built-in tool on a Chat Completions call fails with the reason", async () => {
     const { generateText } = createOpenAiExecutors({
       client: stubClient(async () => ({ choices: [choice("hi")] })),

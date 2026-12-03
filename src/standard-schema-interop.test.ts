@@ -75,6 +75,12 @@ describe("Standard JSON Schema converters that require a target", () => {
     });
   });
 
+  test("the provider schema falls back when asked for a draft the converter lacks", () => {
+    const wrapped = providerOutputSchema(strictSchema(decisionJson, isDecision, ["draft-2020-12"]));
+    const json = wrapped["~standard"].jsonSchema?.input?.({ target: "draft-07" });
+    expect(json).toMatchObject({ properties: { result: decisionJson } });
+  });
+
   test("canReach enumerates payloads from a strict converter", async () => {
     const machine = setupAgent({
       context: contextSchema,
