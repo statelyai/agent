@@ -7,7 +7,7 @@ import type {
   InferOutput,
   StandardSchemaV1,
 } from "./types.js";
-import { getJsonSchemaSync, validateSchemaSync } from "./utils.js";
+import { getJsonSchemaSync, readJsonSchemaInput, validateSchemaSync } from "./utils.js";
 import type { AgentDecisionExecutor, AgentDecisionInput } from "./decision.js";
 import type { ChosenEvent } from "./types.js";
 import type { AgentActInput } from "./act.js";
@@ -978,8 +978,8 @@ export function providerOutputSchema(
         return { value: parsed };
       },
       jsonSchema: {
-        input: () => {
-          const innerJson = inner["~standard"].jsonSchema?.input?.();
+        input: (options?: Record<string, unknown>) => {
+          const innerJson = readJsonSchemaInput(inner, options);
           return innerJson instanceof Promise ? innerJson.then(buildJson) : buildJson(innerJson);
         },
       },

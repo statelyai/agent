@@ -337,7 +337,43 @@ function serializeStateValue(value: StateValue): string {
  * can't read directly — see the `ai-sdk` tool pass-through.
  */
 export function isStandardSchema(value: unknown): value is StandardSchemaV1 {
-  return typeof value === "object" && value !== null && "~standard" in value;
+  // ArkType types are callable, so a schema may be a function.
+  return (
+    (typeof value === "object" || typeof value === "function") &&
+    value !== null &&
+    "~standard" in value
+  );
+}
+
+/** Targets asked of a Standard JSON Schema converter, in order of preference. */
+const JSON_SCHEMA_TARGETS = ["draft-2020-12", "draft-07"] as const;
+
+/**
+ * Calls a schema's Standard JSON Schema converter (`~standard.jsonSchema.input`)
+ * with a `target`, which the spec requires. A converter that does not support
+ * draft 2020-12 throws, so draft-07 is tried next. Returns `undefined` when the
+ * schema has no converter; the result may be a `Promise`.
+ */
+export function readJsonSchemaInput(
+  schema: StandardSchemaV1 | undefined,
+  options?: Record<string, unknown>,
+): unknown {
+  const converter = schema?.["~standard"].jsonSchema;
+  if (typeof converter?.input !== "function") {
+    return undefined;
+  }
+  if (options !== undefined) {
+    return converter.input(options);
+  }
+  let lastError: unknown;
+  for (const target of JSON_SCHEMA_TARGETS) {
+    try {
+      return converter.input({ target });
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError;
 }
 
 /**
@@ -350,11 +386,7 @@ export function isStandardSchema(value: unknown): value is StandardSchemaV1 {
 export async function getJsonSchema(
   schema?: StandardSchemaV1,
 ): Promise<Record<string, unknown> | undefined> {
-  const jsonSchemaFn = schema?.["~standard"].jsonSchema?.input;
-  if (!jsonSchemaFn) {
-    return undefined;
-  }
-  const result = jsonSchemaFn();
+  const result = readJsonSchemaInput(schema);
   const resolved = result instanceof Promise ? await result : result;
   return resolved as Record<string, unknown> | undefined;
 }
@@ -366,11 +398,7 @@ export async function getJsonSchema(
  * `z.toJSONSchema` resolves synchronously.
  */
 export function getJsonSchemaSync(schema?: StandardSchemaV1): Record<string, unknown> | undefined {
-  const jsonSchemaFn = schema?.["~standard"].jsonSchema?.input;
-  if (!jsonSchemaFn) {
-    return undefined;
-  }
-  const result = jsonSchemaFn();
+  const result = readJsonSchemaInput(schema);
   return result instanceof Promise ? undefined : (result as Record<string, unknown> | undefined);
 }
 

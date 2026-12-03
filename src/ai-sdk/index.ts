@@ -122,6 +122,30 @@ export function parseModelRef(modelRef: string): {
     : { provider: modelRef.slice(0, slash), modelId: modelRef.slice(slash + 1) };
 }
 
+// A forced `toolChoice` (`'required'` or one named tool) applies to the
+// request's first step only, as in the OpenAI and TanStack AI adapters: on a
+// later step the model has its tool results and answers, which a forced
+// choice would reject. A host `prepareStep` still runs, and a `toolChoice` it
+// returns wins.
+function firstStepToolChoice(
+  request: AgentTextRequest,
+  hostPrepareStep: AiSdkCallSettings["prepareStep"],
+): Pick<AiSdkCallSettings, "prepareStep"> {
+  const forced = request.toolChoice === "required" || typeof request.toolChoice === "object";
+  if (!forced || !(typeof request.maxSteps === "number" && request.maxSteps > 1)) {
+    return hostPrepareStep ? { prepareStep: hostPrepareStep } : {};
+  }
+  return {
+    prepareStep: async (options) => {
+      const host = await hostPrepareStep?.(options);
+      if (options.stepNumber === 0 || host?.toolChoice !== undefined) {
+        return host;
+      }
+      return { ...host, toolChoice: "auto" };
+    },
+  };
+}
+
 /** AI SDK model registry: maps model refs (as used in `setupAgent({ models })`/`AgentTextRequest.model`) to AI SDK `LanguageModel` values, or to `{ model, settings }` pairs. The optional `TKey` parameter pins the ref keys; it defaults to `string`, so bare `AiSdkModelMap` stays `Record<string, AiSdkModelEntry>`. */
 export type AiSdkModelMap<TKey extends string = string> = Record<TKey, AiSdkModelEntry>;
 
@@ -419,6 +443,7 @@ export function createAiSdkExecutors<TModels extends AiSdkModelMap>(
       },
       ...toAiSdkCallSettings(request),
       ...maxStepsSetting(request),
+      ...firstStepToolChoice(request, settings.prepareStep),
     };
     try {
       if (isStructuredOutputRequest(request)) {
@@ -513,6 +538,7 @@ export function createAiSdkExecutors<TModels extends AiSdkModelMap>(
       },
       ...toAiSdkCallSettings(request),
       ...maxStepsSetting(request),
+      ...firstStepToolChoice(request, settings.prepareStep),
     });
     try {
       for await (const chunk of result.textStream) {

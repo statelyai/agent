@@ -25,6 +25,7 @@ import { canonicalJson, isPlainObject } from "./internal/is-record.js";
 import { restoreMachineSnapshot } from "./internal/restore-snapshot.js";
 import { isStableInspection, stableInspection } from "./internal/stable-inspection.js";
 import { createDurable, type DurableExecution } from "xstate/durable";
+import { isProductionEnv } from "./internal/env.js";
 import type {
   AgentTools,
   ChosenEvent,
@@ -3393,7 +3394,7 @@ export function createAgentRuntime<TMachine extends AnyStateMachine>(
   // that won't round-trip through JSON persistence. Skipped in production and
   // after the first warning. Guarded so a getter/exotic context can't throw.
   const warnNonSerializableContext = (snapshot: AnyMachineSnapshot) => {
-    if (warnedNonSerializable || process.env.NODE_ENV === "production") {
+    if (warnedNonSerializable || isProductionEnv()) {
       return;
     }
     let offending: string[] = [];
