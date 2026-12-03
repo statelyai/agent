@@ -393,10 +393,11 @@ export type CreateTanStackAiExecutorsOptions<
    * turned off where the provider allows it (`openai`, `anthropic`) and a
    * multi-call answer rejected. A function picks per request.
    */
-  decideMode?: DecisionModeOption;
+  decideMode?: DecisionModeOption | undefined;
   settings?:
     | TanStackAiCallSettings
-    | ((request: AgentTextRequest | AgentDecisionRequest) => TanStackAiCallSettings | undefined);
+    | ((request: AgentTextRequest | AgentDecisionRequest) => TanStackAiCallSettings | undefined)
+    | undefined;
 } & (
   | {
       models: TModels;

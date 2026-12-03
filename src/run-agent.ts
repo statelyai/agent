@@ -587,7 +587,7 @@ export interface AgentRuntimeOptions<TMachine extends AnyStateMachine> {
    * bind-time-checked only when the machine actually reaches a request of that
    * kind, so e.g. a stream-only machine may pass `{ streamText }` alone.
    */
-  executors?: Partial<AgentRequestExecutors>;
+  executors?: Partial<AgentRequestExecutors> | undefined;
 
   /**
    * Durable log storage, write-ahead. With a `store` the run reads the thread's
@@ -600,16 +600,16 @@ export interface AgentRuntimeOptions<TMachine extends AnyStateMachine> {
    *
    * Requires {@link AgentRuntimeOptions.threadId}.
    */
-  store?: AgentEventLogStore;
+  store?: AgentEventLogStore | undefined;
   /** The {@link AgentRuntimeOptions.store} thread this run reads and appends to. Required whenever `store` is given. */
-  threadId?: string;
+  threadId?: string | undefined;
   /**
    * Called synchronously as each log entry is appended, init entry first. An
    * observer, never awaited: persisting here is at-least-once and the run does
    * not wait for it. Use {@link AgentRuntimeOptions.store} for write-ahead
    * durability.
    */
-  onEvent?: (entry: AgentLogEntry) => void;
+  onEvent?: ((entry: AgentLogEntry) => void) | undefined;
   /**
    * Record a `verification.stateHash` on every appended entry (default `true`).
    * The hash is of the state the log folds to after that entry, the same fold
@@ -620,7 +620,7 @@ export interface AgentRuntimeOptions<TMachine extends AnyStateMachine> {
    * non-JSON field) can replay to a different state. Set `false` for a
    * smaller, unverifiable log.
    */
-  verification?: boolean;
+  verification?: boolean | undefined;
   /**
    * Host-owned JSON stored on the log's `@agent.init` entry when this run
    * starts a log: what produced the run, such as a policy version, the model
@@ -628,17 +628,17 @@ export interface AgentRuntimeOptions<TMachine extends AnyStateMachine> {
    * the log; a version bridge, which opens a new log segment, takes this
    * run's. `executionId` and `migratedFrom` are reserved and cannot be set here.
    */
-  metadata?: Record<string, AgentLogJsonValue>;
+  metadata?: Record<string, AgentLogJsonValue> | undefined;
   // actor sources — sugar for machine.provide({ actors }) before the run
   /** Actor source implementations, merged onto the machine before binding — sugar for `machine.provide({ actors })` ahead of the run. */
-  actors?: Record<string, AnyActorLogic>;
+  actors?: Record<string, AnyActorLogic> | undefined;
   /**
    * Action implementations for this run, merged onto the machine before
    * binding: sugar for `machine.provide({ actions })`. Each key must be an
    * action declared in `setupAgent`, with the same params. Build them per run
    * to close over live objects (a store, a session) that cannot go in context.
    */
-  actions?: ProvidedActions<TMachine>;
+  actions?: ProvidedActions<TMachine> | undefined;
 
   // observation — all void; no callback controls the run
   /**
@@ -647,22 +647,24 @@ export interface AgentRuntimeOptions<TMachine extends AnyStateMachine> {
    * that produced it (parallel states can interleave multiple streams). Purely
    * observational.
    */
-  onChunk?: (chunk: string, info: { request: AgentRequest }) => void;
+  onChunk?: ((chunk: string, info: { request: AgentRequest }) => void) | undefined;
   /**
    * Sugar over {@link onTrace}'s `request.end` events: fires once per resolved
    * text/decision request with its normalized output and the raw executor
    * result (tool calls, usage, …) — the seam for tracing/observability and
    * event-sourced replay logging.
    */
-  onResult?: (request: AgentStepRequest, result: { result: unknown; raw: unknown }) => void;
+  onResult?:
+    | ((request: AgentStepRequest, result: { result: unknown; raw: unknown }) => void)
+    | undefined;
   /** Fires a single ordered stream of run/request/chunk/transition/emit/end events. Intended for eval traces, JSONL logs, and adapter-owned telemetry/exporters. */
-  onTrace?: (event: AgentTraceEvent<TMachine>) => void;
+  onTrace?: ((event: AgentTraceEvent<TMachine>) => void) | undefined;
   /**
    * Sugar over {@link onTrace}'s `machine.transition` events: fires on every
    * root-machine transition (snapshot + causing event). Pure observation —
    * progress UIs, logging, tracing. Cannot send events.
    */
-  onTransition?: AgentTransitionHandler<TMachine>;
+  onTransition?: AgentTransitionHandler<TMachine> | undefined;
   /**
    * Handlers for events the machine emits (`enq.emit(...)`), keyed by emitted
    * event type — `'*'` catches all. Typed from the machine's `emitted`
@@ -671,11 +673,13 @@ export interface AgentRuntimeOptions<TMachine extends AnyStateMachine> {
    * (not xstate internals) and the host renders it — a progress UI, an SSE
    * stream, a log line.
    */
-  on?: {
-    [TType in EmittedFrom<TMachine>["type"] | "*"]?: (
-      emitted: EmittedFrom<TMachine> & (TType extends "*" ? unknown : { type: TType }),
-    ) => void;
-  };
+  on?:
+    | {
+        [TType in EmittedFrom<TMachine>["type"] | "*"]?: (
+          emitted: EmittedFrom<TMachine> & (TType extends "*" ? unknown : { type: TType }),
+        ) => void;
+      }
+    | undefined;
   /**
    * Raw xstate inspection passthrough: fires for every inspection event in
    * the whole actor system — root machine, invoked child machines, spawned
@@ -693,7 +697,8 @@ export interface AgentRuntimeOptions<TMachine extends AnyStateMachine> {
    */
   inspect?:
     | ((inspectionEvent: InspectionEvent) => void)
-    | { next?: (inspectionEvent: InspectionEvent) => void };
+    | { next?: (inspectionEvent: InspectionEvent) => void }
+    | undefined;
 
   // control
   /**
@@ -705,19 +710,19 @@ export interface AgentRuntimeOptions<TMachine extends AnyStateMachine> {
    * settles `{ status: 'error', cause: 'max-model-calls' }`. A tool loop
    * counts one call per step, so the call after it is the one refused.
    */
-  maxModelCalls?: number; // default 100
+  maxModelCalls?: number | undefined; // default 100
   /**
    * Model calls already spent against `maxModelCalls` before this run, such as
    * earlier turns of the same conversation (sum their `usage.modelCalls`).
    * Default 0. Not added to this run's `usage.modelCalls`.
    */
-  modelCallsSpent?: number;
+  modelCallsSpent?: number | undefined;
   /**
    * Aborts the run; settles `{ status: 'error', cause: 'aborted' }` with
    * `signal.reason` as the error. With {@link AgentRuntimeOptions.abortWith},
    * the machine sees the abort first.
    */
-  signal?: AbortSignal;
+  signal?: AbortSignal | undefined;
   /**
    * Routes `signal`'s abort through the machine: when it fires, `event` is
    * sent into the run (see {@link AgentRuntime.send}) and the run continues
@@ -733,12 +738,14 @@ export interface AgentRuntimeOptions<TMachine extends AnyStateMachine> {
    * `event` can be a function of `signal.reason`, so aborts with different
    * reasons (a pause and a stop) send different events.
    */
-  abortWith?: {
-    event: EventFromLogic<TMachine> | ((reason: unknown) => EventFromLogic<TMachine>);
-    timeout?: number;
-  };
+  abortWith?:
+    | {
+        event: EventFromLogic<TMachine> | ((reason: unknown) => EventFromLogic<TMachine>);
+        timeout?: number;
+      }
+    | undefined;
   /** Where root `after` timers live. Default `"in-process"`. See {@link AgentTimerScheduler}. */
-  timers?: AgentTimerScheduler;
+  timers?: AgentTimerScheduler | undefined;
 }
 
 /**
@@ -2440,9 +2447,9 @@ export interface AgentRunStart<TMachine extends AnyStateMachine> {
    * Typed as {@link AgentInputFrom}, so fields the schema defaults are optional
    * here. Omit when resuming via `snapshot`.
    */
-  input?: AgentInputFrom<TMachine>;
+  input?: AgentInputFrom<TMachine> | undefined;
   /** A previously-settled run's `result.persist()`, to resume from instead of starting fresh. Pair with `event` to deliver the event that unblocks the resumed idle state. */
-  snapshot?: Snapshot<unknown>;
+  snapshot?: Snapshot<unknown> | undefined;
   /**
    * A prior run's `result.events` — the replayable log to resume from and keep
    * appending to. THE LOG IS THE SOURCE OF TRUTH: journaled model/tool results
@@ -2460,7 +2467,7 @@ export interface AgentRunStart<TMachine extends AnyStateMachine> {
    * NEW log segment whose init entry records where it bridged from; without one
    * it throws `AgentMachineVersionMismatchError`.
    */
-  events?: readonly AgentLogEntry[];
+  events?: readonly AgentLogEntry[] | undefined;
 }
 
 /**
@@ -2549,13 +2556,13 @@ export interface AgentRunInit<TMachine extends AnyStateMachine> extends AgentRun
    * with `parseAgentEvent(machine, payload)`. A host-owned timer that came
    * due is delivered the same way, as an {@link AgentTimerEvent}.
    */
-  event?: EventFromLogic<TMachine> | AgentTimerEvent;
+  event?: EventFromLogic<TMachine> | AgentTimerEvent | undefined;
   /**
    * The failed attempts of the decider the host ran to choose `event` (e.g.
    * `decideNext`'s `attempts`), journaled on `event`'s entry as
    * `entry.attempts`. Replay ignores them.
    */
-  attempts?: DecisionAttempt[];
+  attempts?: DecisionAttempt[] | undefined;
 }
 
 /**
@@ -2614,7 +2621,8 @@ export interface AgentRunOptions<TMachine extends AnyStateMachine>
         snapshot: SnapshotFrom<TMachine>,
         options: { signal: AbortSignal | undefined },
       ) => Promise<EventFromLogic<TMachine> | AgentTimerEvent>)
-    | "inbox";
+    | "inbox"
+    | undefined;
   /**
    * A send handle for events pushed mid-run (a cancel, a user message), from
    * {@link createAgentInbox}. Each `inbox.send` goes to the current pass's
@@ -2627,7 +2635,7 @@ export interface AgentRunOptions<TMachine extends AnyStateMachine>
    * resume needs `onIdle` as well (`onIdle: "inbox"` when only the inbox
    * answers). One inbox serves one `runAgent` call.
    */
-  inbox?: AgentInbox<EventFromLogic<TMachine>>;
+  inbox?: AgentInbox<EventFromLogic<TMachine>> | undefined;
 }
 
 /** A send handle into a {@link runAgent} call. See {@link AgentRunOptions.inbox}. */

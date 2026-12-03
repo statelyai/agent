@@ -193,10 +193,11 @@ export type CreateAiSdkExecutorsOptions<TModels extends AiSdkModelMap = AiSdkMod
    * turned off and a multi-call answer rejected. A function picks per request.
    * Decision models are unaffected.
    */
-  decideMode?: DecisionModeOption;
+  decideMode?: DecisionModeOption | undefined;
   settings?:
     | AiSdkCallSettings
-    | ((request: AgentTextRequest | AgentDecisionRequest) => AiSdkCallSettings | undefined);
+    | ((request: AgentTextRequest | AgentDecisionRequest) => AiSdkCallSettings | undefined)
+    | undefined;
 } & (
   | {
       models: TModels;

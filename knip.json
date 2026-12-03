@@ -1,7 +1,9 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "ignoreExportsUsedInFile": true,
-  "ignoreWorkspaces": ["demo"],
+  "ignoreWorkspaces": [
+    "demo"
+  ],
   "workspaces": {
     ".": {
       "entry": [
@@ -9,25 +11,48 @@
         "src/type-tests/*.ts",
         "examples/**/*.{ts,tsx}",
         "fixtures/dts-consumer/index.ts",
+        "fixtures/exact-optional-consumer/index.ts",
         "fixtures/dts-composite/index.ts"
       ],
-      "project": ["src/**/*.ts", "examples/**/*.{ts,tsx}"]
+      "project": [
+        "src/**/*.ts",
+        "examples/**/*.{ts,tsx}"
+      ]
     },
     "examples/next-host": {
-      "entry": ["app/**/route.ts", "app/**/*.tsx"],
-      "project": ["**/*.{ts,tsx}"]
+      "entry": [
+        "app/**/route.ts",
+        "app/**/*.tsx"
+      ],
+      "project": [
+        "**/*.{ts,tsx}"
+      ]
     },
     "examples/tanstack-ai-stream": {
-      "entry": ["index.ts", "chat.tsx"],
-      "project": ["**/*.{ts,tsx}"]
+      "entry": [
+        "index.ts",
+        "chat.tsx"
+      ],
+      "project": [
+        "**/*.{ts,tsx}"
+      ]
     },
     "examples/cloudflare-agent-host": {
-      "entry": ["test/**/*.workers-test.ts", "*.mjs"],
-      "project": ["**/*.ts"]
+      "entry": [
+        "test/**/*.workers-test.ts",
+        "*.mjs"
+      ],
+      "project": [
+        "**/*.ts"
+      ]
     },
     "examples/cloudflare-workers-ai-host": {
-      "entry": ["test/**/*.workers-test.ts"],
-      "project": ["**/*.ts"]
+      "entry": [
+        "test/**/*.workers-test.ts"
+      ],
+      "project": [
+        "**/*.ts"
+      ]
     }
   }
 }

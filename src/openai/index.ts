@@ -319,7 +319,7 @@ export type CreateOpenAiExecutorsOptions = {
    * the Responses API. `'responses'`: every call uses `responses.create`, for a
    * host whose recorded traffic uses it.
    */
-  api?: "chat" | "responses";
+  api?: "chat" | "responses" | undefined;
   /**
    * How a `decide` request is answered: `'object'` (default), one
    * structured-output object naming the event; or `'tool'`, one function tool
@@ -327,11 +327,12 @@ export type CreateOpenAiExecutorsOptions = {
    * `parallel_tool_calls: false` and a multi-call answer rejected. A function
    * picks per request.
    */
-  decideMode?: DecisionModeOption;
-  resolveModel?: (modelRef: string) => string;
+  decideMode?: DecisionModeOption | undefined;
+  resolveModel?: ((modelRef: string) => string) | undefined;
   settings?:
     | Record<string, OpenAiCallSettings>
-    | ((request: AgentTextRequest | AgentDecisionRequest) => OpenAiCallSettings | undefined);
+    | ((request: AgentTextRequest | AgentDecisionRequest) => OpenAiCallSettings | undefined)
+    | undefined;
 };
 
 /** Resolves the host's `settings` option for one request. */
