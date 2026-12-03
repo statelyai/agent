@@ -611,6 +611,73 @@ describe("a child that finished just before a crash", () => {
   });
 });
 
+describe("a child that failed just before a crash", () => {
+  test("its parent still gets the failure on resume", async () => {
+    const inner = setupAgent({
+      schemas: createAgentSchemas({ context: z.object({}), events: {} }),
+      actors: { summarize: createTextLogic({ model: "test-model", prompt: "Sum." }) },
+    }).createMachine({
+      context: {},
+      initial: "work",
+      states: {
+        work: { invoke: { id: "summarize", src: "summarize", onDone: { target: "done" } } },
+        done: { type: "final" },
+      },
+    });
+    const middle = setupAgent({
+      schemas: createAgentSchemas({ context: z.object({}), events: {} }),
+      actors: { inner },
+    }).createMachine({
+      context: {},
+      initial: "inner",
+      states: {
+        inner: { invoke: { id: "inner", src: "inner", onError: { target: "failed" } } },
+        failed: { type: "final", output: () => "inner failed" },
+      },
+    });
+    const root = setupAgent({
+      schemas: createAgentSchemas({ context: z.object({ got: z.unknown() }), events: {} }),
+      actors: { middle },
+    }).createMachine({
+      context: { got: undefined },
+      initial: "running",
+      states: {
+        running: {
+          invoke: {
+            id: "middle",
+            src: "middle",
+            onDone: ({ event }) => ({ target: "done", context: { got: event.output } }),
+          },
+        },
+        done: { type: "final", output: ({ context }) => context },
+      },
+    });
+    const generateText = async (): Promise<{ result: string }> => {
+      throw new Error("model down");
+    };
+    const full = await runToQuiescence(
+      createAgentRuntime(root, { executors: { generateText } }),
+      {},
+    );
+    expect(full.status === "done" && full.output).toEqual({ got: "inner failed" });
+    const cut = full.events.findIndex(
+      (entry) =>
+        entry.event.type === "xstate.error.actor" &&
+        (entry.event as { actorId?: string }).actorId === "inner",
+    );
+    expect(cut).toBeGreaterThan(0);
+    const calls: unknown[] = [];
+    const resumed = await runToQuiescence(
+      createAgentRuntime(root, {
+        executors: { generateText: async () => (calls.push(1), { result: "sum" }) },
+      }),
+      { events: full.events.slice(0, cut) },
+    );
+    expect(resumed.status === "done" && resumed.output).toEqual({ got: "inner failed" });
+    expect(calls).toEqual([]);
+  });
+});
+
 describe("a plain actor that finishes in the step it starts an effect", () => {
   function createFinishing(ran: string[]) {
     const step = createStepLogic({

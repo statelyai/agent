@@ -221,40 +221,25 @@ const stats = foldTraces(traces, {
 - Rows come in the order states were first seen. Sort them yourself, for example by `failures / visits`.
 - `failures` counts a failed run against every state it visited, so the states after a bad decision rank as high as the decision. Pass `blame` to count each failed run once, against the state its failure started in. See [Where failures start](#where-failures-start).
 
-## Decision requests from traces
-
-`getDecisionRequests` (from `@statelyai/agent/evals`) lists the decisions a run asked for, read from its trace: each decision's first `request.start`, and the states the run was in.
-
-```ts no-check
-import { getDecisionRequests } from "@statelyai/agent/evals";
-
-for (const { states, request } of getDecisionRequests(trace, { name: "chooseResolution" })) {
-  const { event } = await decide(request); // a candidate decider
-  console.log(
-    states,
-    request.options?.map((o) => o.event),
-    event,
-  );
-}
-```
-
-- A trace is one run's events, live or from `serializeTraceEvent`. Retries of a decision are left out, so each decision appears once.
-- A serialized request keeps its `options`, `withheld`, `metadata`, `system`, and `prompt`. Event schemas do not survive serialization, so replay closed choices rather than open ones.
-- Use the requests as eval rows (a decider on each, compared with a label) or as probe inputs for a policy.
-
 ## Parity with the code you replace
 
-Start with `checkParity`. Pick a lower-level tool only when the old code does not route its side effects through one object.
+Start with one of two checks:
 
-| The old code                                                    | Use                                                                                 | Compares                                           |
-| --------------------------------------------------------------- | ----------------------------------------------------------------------------------- | -------------------------------------------------- |
-| Sends every side effect through one `effects` object            | `checkParity`, see [Check parity](strangler-fig.md#check-parity)                    | Each effect's name, order, arguments, and result   |
-| Calls a model client or SDK directly                            | `createRecorder` and `compareRecordings`, see [Any model client](#any-model-client) | Each recorded call and the output                  |
-| Changes on purpose, or a live model makes calls differ each run | `compareRuns`, see [Outcome labels](#outcome-labels)                                | The terminal outcome, the effects, and rule breaks |
+| The old code                                                    | Use                                                              | Compares                                           |
+| --------------------------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------- |
+| Sends every side effect through one `effects` object            | `checkParity`, see [Check parity](strangler-fig.md#check-parity) | Each effect's name, order, arguments, and result   |
+| Changes on purpose, or a live model makes calls differ each run | `compareRuns`, see [Outcome labels](#outcome-labels)             | The terminal outcome, the effects, and rule breaks |
 
-`checkParity` records `before` with `createRecorder`, replays `after` against the recording, and compares the two with `compareRecordings`, in one call per scenario.
+`checkParity` is effect-level: it records `before` with `createRecorder`, replays `after` against the recording, and compares the two with `compareRecordings`, in one call per scenario.
 
-`compareRuns` labels a difference `intended` only when the candidate fixes a rule the baseline broke, or only the candidate reaches the scenario's `expected` outcome. Any other difference is a `regression`, including an effect the candidate adds on purpose with the same outcome. See [Outcome labels](#outcome-labels).
+`compareRuns` is outcome-level: it labels a difference `intended` only when the candidate fixes a rule the baseline broke, or only the candidate reaches the scenario's `expected` outcome. Any other difference is a `regression`, including an effect the candidate adds on purpose with the same outcome. See [Outcome labels](#outcome-labels).
+
+The rest are lower-level tools, for code neither check fits:
+
+- `createRecorder` with `compareRecordings`: old code that calls a model client or SDK directly instead of through an `effects` object. See [Any model client](#any-model-client).
+- `wrapWorkflow`: runs the old workflow unchanged inside a machine, as the `after` side of `checkParity` while you move it into states. See [Strangler-fig retrofit](strangler-fig.md).
+- `runSeam`: one request under test, every other request scripted. See [Seam evals](#seam-evals).
+- `matchesTrajectory`: checks a run's state path or events against an expected sequence.
 
 ### Outcome labels
 
@@ -360,6 +345,7 @@ const report = traceCoverage(machine, traces, {
 });
 report.unvisitedStates; // ["refunded"]
 report.unvisitedHandlers; // [{ state: "deciding", event: "AUTO_APPROVE" }]
+report.opaqueHandlers; // visited function transitions, inner branches not counted
 report.ratio; // { states: 0.75, handlers: 0.8 }
 report.handlers[0];
 // { state: "deciding", event: "AUTO_APPROVE", runs: 0, targets: { declared: ["refunded"], seen: [], unreached: ["refunded"] } }
@@ -369,6 +355,7 @@ report.handlers[0];
 - A **handler** is a state and an event descriptor it declares: an `on` key, or the invoke and `after` handlers, which XState keys by bare type (`xstate.done.actor`, `xstate.error.actor`, `xstate.after`), one per state however many invokes it has. The machine root's handlers have `state: ""`.
 - A step credits one handler per active leaf: the nearest state, from the leaf up, whose descriptor matches the event. Exact descriptors come first, then partial (`task.*`) and wildcard (`*`) ones, longest first, as XState orders them. A done or error event credits a state only when its invoke's id matches the event's. Guards are not replayed, so a step whose nearest handler a guard rejected is credited to that handler anyway.
 - `targets.declared` lists the targets of a handler's object transitions, or is `"dynamic"` when any is a function transition. `targets.seen` lists the active states after the steps credited to it. `targets.unreached` lists declared targets no run landed in.
+- A visited handler with a function transition is listed in `opaqueHandlers`. A trace shows that the handler ran, not which branches inside the function it took, so `ratio.handlers` counts it as covered even when a branch never ran. It uses the same attribution as `runs`: a step a guard in the function rejected, which an ancestor then handled, still lists the function's handler. To check each branch, prove it with `canReach`, with a target only that branch reaches.
 - `always` handlers are listed in `unobservable`, never as unvisited. A trace records one step per macrostep, so an eventless transition inside one does not show.
 - A state an `always` transition passes through counts as visited, though no traced snapshot is in it. `traceCoverage` re-derives each step's microsteps from the snapshot before it with XState's `getMicrosteps`. It sees each snapshot's value and context only, not its live children. A step it cannot recompute, or whose recomputed route ends somewhere other than the traced snapshot, adds no such states. A guard that reads live children can still be recomputed down a different route that ends in the same place, and that route's states are credited.
 - `reachable` takes an `explorePaths` report. When the report explored every path (no cap hit, every payload expanded, no branch stopped early), states it never reached and no trace visited are listed in `unreachable` and leave the state denominator, so `ratio.states` counts only states a run could visit. `reachableComplete` says whether it did. A partial report narrows nothing: `unreachable` is absent and every state stays in the denominator.
@@ -443,28 +430,11 @@ report.passHat(5); // the chance 5 runs of a scenario all pass
 ```
 
 - `passAny` is pass@k for the scenario, and `passAll` is pass^k.
-- `passHat(j)` estimates the suite's pass^j without running more: per scenario, C(passes, j) / C(runs, j), averaged over scenarios. Scenarios with fewer than `j` runs are left out. A `j` that is not a whole number from 1 to the most runs any scenario has throws an `AgentError` with code `pass-hat-out-of-range`.
+- `passHat(j)` estimates the suite's pass^j without running more: per scenario, C(passes, j) / C(k, j), averaged over scenarios. A `j` that is not a whole number from 1 to `k` throws an `AgentError` with code `pass-hat-out-of-range`.
 - `distinctPaths` counts the different step sequences the runs took. `divergedAt` is the earliest state where a run left the first run's path, found with `firstDivergence`. A scenario that passes 3 of 5 runs and diverges at `deciding` points at one decision.
 - Runs are sequential, scenario by scenario. A run that throws fails, with its message as `error` and no trace.
 - `report.traces` holds every recorded trace, ready for `foldTraces` or `traceCoverage`.
 - `k` below 1 throws an `AgentError` with code `invalid-repeat-count`.
-
-For runs collected elsewhere, such as CI shards or production replays, `summarizeRepeats` takes the runs per scenario and returns the same report. `repeatRuns` collects runs and calls it.
-
-```ts no-check
-import { summarizeRepeats } from "@statelyai/agent/evals";
-
-const report = summarizeRepeats([
-  {
-    id: "duplicate-charge",
-    scenario,
-    runs: [
-      { passed: true, trace },
-      { passed: false, trace: other },
-    ],
-  },
-]);
-```
 
 ## Judge agreement
 

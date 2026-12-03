@@ -18,9 +18,7 @@ export type {
 export { firstDivergence } from "../first-divergence.js";
 export type { Divergence, FirstDivergenceOptions, TraceStep } from "../first-divergence.js";
 export type { FoldTracesOptions, StateStats } from "../fold-traces.js";
-export { getDecisionRequests } from "../decision-requests.js";
-export type { GetDecisionRequestsOptions, TracedDecisionRequest } from "../decision-requests.js";
-export { repeatRuns, summarizeRepeats } from "../repeat-runs.js";
+export { repeatRuns } from "../repeat-runs.js";
 export type {
   RepeatGroup,
   RepeatReport,

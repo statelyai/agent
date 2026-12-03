@@ -10,7 +10,7 @@ What you get:
 - **Resume and replay from the event log.** A paused run resumes with `runAgent(machine, { snapshot, event })`, and `replay(machine, result.events)` rebuilds any point of a run with no model calls. See [The event log](https://github.com/statelyai/agent/blob/next/docs/event-log.md).
 - **Checked ports.** `checkParity` records the old code's side effects, replays them against the machine, and reports every scenario where the two differ. `compareRuns` labels outcome-level differences `same`, `intended`, or `regression`. See [Parity with the code you replace](https://github.com/statelyai/agent/blob/next/docs/evals.md#parity-with-the-code-you-replace).
 
-The machine is also a diagram: stream any run to the Stately inspector with `runAgent`'s `inspect` option. See [Inspect a run](https://github.com/statelyai/agent/blob/next/docs/observability.md#inspect-a-run).
+The machine is also a diagram: stream any run to the Stately inspector with `runAgent`'s `inspect` option and `createInspector` from `@statelyai/sdk`, which connects through a hosted relay. See [Inspect a run](https://github.com/statelyai/agent/blob/next/docs/observability.md#inspect-a-run).
 
 Stately Agent adds model requests and decisions to XState:
 
@@ -50,7 +50,7 @@ Stately Agent 2 is in alpha. APIs may change before the stable release.
 pnpm add @statelyai/agent@2.0.0-alpha.41 xstate@6.0.0-beta.2 zod
 ```
 
-XState is pinned to the exact version the package peers on while its experimental durable restoration API evolves.
+The published `2.0.0-alpha.41` requires exactly `xstate@6.0.0-beta.2`. From the next release, the package's peer range is `^6.0.0-beta.8`: XState `6.0.0-beta.8`, a later `6.0.0` prerelease, or a stable 6.x release (not a prerelease of a later version, such as `6.1.0-beta.0`). Install an exact supported version, not the `beta` dist-tag.
 
 For the optional Vercel AI SDK executor:
 
@@ -77,11 +77,11 @@ Upgrading from an earlier alpha: see [Upgrading between alphas](https://github.c
 Requirements:
 
 - Node 22 or newer.
-- XState exactly `6.0.0-beta.2`, the version in the package's `peerDependencies`.
+- XState in the range in the package's `peerDependencies`. This source checkout accepts `^6.0.0-beta.8`; the published release above requires exactly `6.0.0-beta.2`.
 - TypeScript 5.4 or newer. Older versions accept the code, but callback parameters in `createMachine` silently become `any`.
 - A [Standard Schema](https://standardschema.dev) library: zod 4, zod 3.24 or newer, Valibot, or ArkType. `setupAgent` throws `invalid-schema` for zod 3.23 and earlier.
 - The package is ESM-first. CommonJS builds are published too, so `require()` works. Subpath imports (`@statelyai/agent/testing`) resolve under every `moduleResolution`, including `node`.
-- `@statelyai/agent/ai-sdk` needs `ai` 7.0.128 or newer. Provider packages must match your `ai` major: `@ai-sdk/openai@^4` pairs with `ai@^7`. A bare `@ai-sdk/openai` resolves to `@latest`, which can mismatch your `ai`. `@statelyai/agent/openai` needs `openai` 5 or newer, `@statelyai/agent/tanstack-ai` needs `@tanstack/ai` 0.66 or newer, and `@statelyai/agent/validate` needs `ajv` 8.20 or newer.
+- `@statelyai/agent/ai-sdk` needs `ai` 7.0.128 or newer. Provider packages must match your `ai` major: `@ai-sdk/openai@^4` pairs with `ai@^7`. A bare `@ai-sdk/openai` resolves to `@latest`, which can mismatch your `ai`. `@statelyai/agent/openai` needs `openai` 5 or newer, `@statelyai/agent/tanstack-ai` needs `@tanstack/ai` 1.7 or newer, and `@statelyai/agent/validate` needs `ajv` 8.20 or newer.
 - Adapter SDKs (`ai`, `openai`, `@tanstack/ai`, `ajv`) are optional peers with no version range, so an app on an older SDK installs the core without `--legacy-peer-deps`. An adapter used with an older SDK fails when imported or called, not at install.
 
 An app that already uses XState 4 or 5 keeps it: put the agent in its own workspace package. See [Use in an XState 4 or 5 app](https://github.com/statelyai/agent/blob/next/docs/xstate-4-and-5-apps.md). If both versions land in one `node_modules`, the package fails with errors that do not mention a version:

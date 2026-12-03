@@ -2,6 +2,8 @@ import {
   getNextTransitions,
   type AnyMachineSnapshot,
   type AnyStateMachine,
+  type AnyStateNode,
+  type AnyTransitionDefinition,
   type EventFromLogic,
   type EventObject,
   type MachineSnapshot,
@@ -84,8 +86,9 @@ function disambiguateEventToolName(
  * `'*'` (every event), or a `'prefix.*'` wildcard matching any deeper
  * segment (`'todo.*'` matches `'todo.add'` and `'todo.list.clear'`, not
  * `'todo'` itself — mirroring xstate's partial wildcard events).
+ * @internal
  */
-function matchesEventPattern(eventType: string, pattern: string): boolean {
+export function matchesEventPattern(eventType: string, pattern: string): boolean {
   if (pattern === "*") {
     return true;
   }
@@ -93,6 +96,25 @@ function matchesEventPattern(eventType: string, pattern: string): boolean {
     return eventType.startsWith(`${pattern.slice(0, -1)}`);
   }
   return eventType === pattern;
+}
+
+/**
+ * True when xstate routes `eventType` to a transition keyed `descriptor`: the
+ * same rule as xstate's own (unexported) `matchesEventDescriptor`. `'desk.*'`
+ * matches `'desk'`, `'desk.refund'` and `'desk.case.close'`; `'*'` matches
+ * every type.
+ */
+/** @internal */
+export function matchesHandlerDescriptor(eventType: string, descriptor: string): boolean {
+  if (descriptor === eventType || descriptor === "*") return true;
+  if (!descriptor.endsWith(".*")) return false;
+  const descriptorTokens = descriptor.split(".");
+  const eventTokens = eventType.split(".");
+  for (let index = 0; index < descriptorTokens.length; index++) {
+    if (descriptorTokens[index] === "*") return index === descriptorTokens.length - 1;
+    if (descriptorTokens[index] !== eventTokens[index]) return false;
+  }
+  return true;
 }
 
 /**
@@ -231,6 +253,11 @@ export function parseAgentEvent<TSource extends AnyStateMachine | AnyMachineSnap
  * any `allowedEvents` matching — a machine that handles `'@agent.usage'` still
  * never offers it to a model.
  *
+ * A partial wildcard handler (`on: { 'desk.*': ... }`) lists the event types
+ * registered in `events`/`schemas` (else the machine's own event schemas) that
+ * it matches, by xstate's rule; with none registered, it lists the pattern
+ * itself, which a model cannot choose.
+ *
  * Pass `actor: "agent"` for the list a model may choose from: it also drops an
  * event the state handles through a transition tagged `meta: { actor: "human" }`.
  */
@@ -241,21 +268,85 @@ export function getAcceptedEvents(
     actor?: "agent";
   } = {},
 ): AgentEventDescriptor[] {
-  const eventTypes = options.eventTypes;
   const humanEventTypes: ReadonlySet<string> =
-    options.actor === "agent" ? getHumanEventTypes(snapshot) : new Set();
+    options.actor === "agent"
+      ? getHumanEventTypes(snapshot, options.events ?? options.schemas?.events)
+      : new Set();
+  return describeEventTransitions(snapshot, getNextTransitions(snapshot), humanEventTypes, options);
+}
+
+/**
+ * The events an `agent.act` invoke offers as tools: what the snapshot accepts
+ * now, plus every event the invoking state node can accept while it stays
+ * active (its own and its ancestors' handlers, and all of its descendants').
+ * An event is left out when every one of those handlers is tagged
+ * `meta: { actor: "human" }`. Filters, wildcard expansion and tool names match
+ * {@link getAcceptedEvents}. @internal
+ */
+export function getActEvents(
+  snapshot: AnyMachineSnapshot,
+  invokeId: string,
+  options: Pick<AgentRequestOptions, "events" | "schemas"> & {
+    eventTypes?: readonly string[];
+  } = {},
+): AgentEventDescriptor[] {
+  const transitions = [...getNextTransitions(snapshot)];
+  const node = snapshot.nodes.find((stateNode) =>
+    stateNode.invoke.some((invoke) => invoke.id === invokeId),
+  );
+  const collect = (stateNode: AnyStateNode, descend: boolean): void => {
+    for (const list of stateNode.transitions.values()) transitions.push(...list);
+    if (descend) for (const child of Object.values(stateNode.states)) collect(child, true);
+  };
+  if (node) {
+    collect(node, true);
+    for (let parent = node.parent; parent; parent = parent.parent) collect(parent, false);
+  }
+  const schemas = options.events ?? options.schemas?.events;
+  const humanOnly = new Set<string>();
+  const agentSendable = new Set<string>();
+  for (const transition of transitions) {
+    const human = (transition.meta as { actor?: unknown } | undefined)?.actor === "human";
+    const into = human ? humanOnly : agentSendable;
+    into.add(transition.eventType);
+    for (const type of expandHandlerType(snapshot, transition.eventType, schemas)) into.add(type);
+  }
+  for (const eventType of agentSendable) humanOnly.delete(eventType);
+  return describeEventTransitions(snapshot, transitions, humanOnly, options);
+}
+
+function describeEventTransitions(
+  snapshot: AnyMachineSnapshot,
+  transitions: readonly AnyTransitionDefinition[],
+  excludedEventTypes: ReadonlySet<string>,
+  options: Pick<AgentRequestOptions, "events" | "schemas"> & { eventTypes?: readonly string[] },
+): AgentEventDescriptor[] {
+  const eventTypes = options.eventTypes;
   const seen = new Set<string>();
   const usedToolNames = new Set<string>();
+  const schemas = options.events ?? options.schemas?.events;
 
-  return getNextTransitions(snapshot).flatMap((transitionDefinition) => {
-    const eventType = transitionDefinition.eventType;
+  return transitions.flatMap((transitionDefinition) => {
+    const handlerType = transitionDefinition.eventType;
+    if (!handlerType) return [];
+    // A wildcard transition tagged `meta: { actor: "human" }` covers what it expands to.
+    const humanHandler = excludedEventTypes.has(handlerType);
+    return expandHandlerType(snapshot, handlerType, schemas).flatMap((eventType) =>
+      describeAcceptedEvent(eventType, humanHandler, eventType !== handlerType),
+    );
+  });
 
+  function describeAcceptedEvent(
+    eventType: string,
+    humanHandler: boolean,
+    expanded: boolean,
+  ): AgentEventDescriptor[] {
     if (
-      !eventType ||
       eventType === "*" ||
       eventType.startsWith("xstate.") ||
       isReservedAgentEvent(eventType) ||
-      humanEventTypes.has(eventType) ||
+      humanHandler ||
+      excludedEventTypes.has(eventType) ||
       (eventTypes && !eventTypes.some((pattern) => matchesEventPattern(eventType, pattern))) ||
       seen.has(eventType)
     ) {
@@ -266,7 +357,15 @@ export function getAcceptedEvents(
     const defaultToolName = sanitizeEventToolName(eventType);
     const toolName = disambiguateEventToolName(defaultToolName, eventType, usedToolNames);
 
-    const inputSchema = (options.events ?? options.schemas?.events)?.[eventType];
+    // A type a wildcard expanded to keeps the schema it was found in, which
+    // may be the machine's own when no `schemas` option is passed.
+    const inputSchema =
+      schemas?.[eventType] ??
+      (expanded
+        ? (snapshot.machine.schemas?.events as Record<string, StandardSchemaV1> | undefined)?.[
+            eventType
+          ]
+        : undefined);
 
     return [
       {
@@ -275,7 +374,30 @@ export function getAcceptedEvents(
         ...(inputSchema ? { inputSchema } : {}),
       },
     ];
-  });
+  }
+}
+
+/**
+ * The event types a handler keyed `handlerType` accepts: a partial wildcard
+ * (`'desk.*'`) stands for the registered event types it matches, read from
+ * `schemas`, else the machine's own. With none registered, or for any other
+ * handler, the key itself.
+ */
+function expandHandlerType(
+  snapshot: AnyMachineSnapshot,
+  handlerType: string,
+  schemas?: Record<string, unknown>,
+): string[] {
+  if (handlerType === "*" || !handlerType.endsWith(".*")) return [handlerType];
+  // A supplied registry (the root's, for an invoked child) and the machine's own.
+  const registered = new Set([
+    ...Object.keys(schemas ?? {}),
+    ...Object.keys((snapshot.machine.schemas?.events as Record<string, unknown> | undefined) ?? {}),
+  ]);
+  const matched = [...registered].filter(
+    (type) => !isEventPattern(type) && matchesHandlerDescriptor(type, handlerType),
+  );
+  return matched.length ? matched : [handlerType];
 }
 
 /**
@@ -283,16 +405,24 @@ export function getAcceptedEvents(
  * `meta: { actor: "human" }`: a person sends them, so no model is offered them.
  * @internal
  */
-export function getHumanEventTypes(snapshot: AnyMachineSnapshot): ReadonlySet<string> {
-  let types = humanEventTypesBySnapshot.get(snapshot);
+export function getHumanEventTypes(
+  snapshot: AnyMachineSnapshot,
+  events?: Record<string, unknown>,
+): ReadonlySet<string> {
+  // Cached per snapshot only without a registry: a registry changes what a
+  // wildcard expands to.
+  let types = events ? undefined : humanEventTypesBySnapshot.get(snapshot);
   if (!types) {
     types = new Set();
     for (const transition of getNextTransitions(snapshot)) {
       if ((transition.meta as { actor?: unknown } | undefined)?.actor === "human") {
         types.add(transition.eventType);
+        for (const type of expandHandlerType(snapshot, transition.eventType, events)) {
+          types.add(type);
+        }
       }
     }
-    humanEventTypesBySnapshot.set(snapshot, types);
+    if (!events) humanEventTypesBySnapshot.set(snapshot, types);
   }
   return types;
 }

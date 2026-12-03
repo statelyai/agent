@@ -26,7 +26,8 @@ export async function runTicket(ticket: Ticket, effects: SupportEffects): Promis
 
 - Each effect is an async function. A wrapped or recorded effect returns a Promise even when the original returns an async iterable at once: write `yield* await effects.stream()`.
 - A call made around `effects` (a module-level client, `fetch`) is invisible to the machine, to traces, and to recordings. Move it into `effects` first.
-- Keep effect arguments and results JSON-shaped where you can: they are journaled and recorded. Pass live objects (a chat session, an `AbortSignal`) by closure, not as arguments.
+- Keep effect arguments and results JSON-shaped where you can: they are journaled and recorded. Pass live objects (a chat session, a client) by closure, not as arguments.
+- Do not pass an `AbortSignal` as an effect argument. The workflow reads the run's signal from its `run` callback's third argument, `{ signal }`, and an effect called after an abort throws the abort reason. The wrapper does not pass the signal to an effect, so a call already in flight keeps running. To cancel it, create an `AbortController` in the function that starts the run, pass its `signal` as the run's `signal`, and pass per-run `effects` that close over the same signal. See [Step 0: wrap](#step-0-wrap).
 - An effect whose natural result is a live object (an agent instance) returns its name or id instead. The function that starts the run keeps a `Map` from id to object, created per run. See [Live objects](#live-objects).
 - An effect that writes host state by reference (a tool mutating a shared `state` object) returns the change instead, and the wrapper applies it.
 - A synchronous host callback (a stop predicate) or a diagnostic logger is not an effect. The workflow or the machine factory closes over it.
@@ -43,14 +44,110 @@ When the loop is a class method that calls its own private methods for the model
 
 ### Seams for other shapes
 
-| Shape                                                                                             | Seam                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Effect-TS generator                                                                               | Transliterate the generator to async, statement for statement, and bridge each effect from Effect to Promise, keeping the fiber context, typed failures, and interrupts. The parity baseline is the async transliteration; the old suite covers the original.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| Redux thunk                                                                                       | The thunk's `extra` argument plus its nested dispatches. Wrap `dispatch` so every nested thunk gets the effects-backed `extra`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| LangGraph graph                                                                                   | Wrap `graph.invoke`. Fake the model factory with the test runner's module mock (`vi.mock`); the fake calls the run's effects.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| A closure inside a DI or Layer factory                                                            | Copy the module, identical outside the carved function, and swap it in with a module mock.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Async generator the consumer pulls (yields events, `.return()` on break, `.throw()` to interrupt) | Step 0: wrap the host call that drains the generator, with the collected events as the output. Carve: the machine runs the loop head and each pass is an actor. `createGeneratorBridge` carries the pull contract across: the actor calls `bridge.forward(legacyPass())` and the original generator becomes `yield* bridge.stream(runAgent(...))`. Each value waits for the consumer's next pull, `.throw()` reaches the legacy generator, and `.return()` unwinds it and awaits the run before it resolves. Code after the `yield*` does not run on `.return()`; put cleanup in a `finally`. As with `yield*`, a consumer that pulls a value yielded while unwinding resumes the pass: it completes normally (`forward` reports `closed: false`), and the code after the `yield*` runs. |
-| A step loop inside the model SDK (`stopWhen`, `maxSteps`)                                         | No loop to carve. The SDK call stays one effect; carve the control flow around it, such as handoff or approval.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Shape                                                                                             | Seam                                                                                                                                                                                                                                                                                                                                                           |
+| ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Effect-TS generator                                                                               | Transliterate the generator to async, statement for statement, and bridge each effect from Effect to Promise, keeping the fiber context, typed failures, and interrupts. The parity baseline is the async transliteration; the old suite covers the original.                                                                                                  |
+| Redux thunk                                                                                       | The thunk's `extra` argument plus its nested dispatches. Wrap `dispatch` so every nested thunk gets the effects-backed `extra`.                                                                                                                                                                                                                                |
+| LangGraph graph                                                                                   | Wrap `graph.invoke`. Fake the model factory with the test runner's module mock (`vi.mock`); the fake calls the run's effects.                                                                                                                                                                                                                                  |
+| A closure inside a DI or Layer factory                                                            | Copy the module, identical outside the carved function, and swap it in with a module mock.                                                                                                                                                                                                                                                                     |
+| Async generator the consumer pulls (yields events, `.return()` on break, `.throw()` to interrupt) | Step 0: wrap the host call that drains the generator, with the collected events as the output. Carve: the machine runs the loop head and each pass is an actor. Write the pull loop by hand: the original generator starts the run and yields each value a pass hands over, one per consumer pull, and forwards `.return()` to the legacy pass. The recipe does not forward `.throw()`. See [A generator the consumer pulls](#a-generator-the-consumer-pulls). |
+| A step loop inside the model SDK (`stopWhen`, `maxSteps`)                                         | No loop to carve. The SDK call stays one effect; carve the control flow around it, such as handoff or approval.                                                                                                                                                                                                                                                |
+
+### A generator the consumer pulls
+
+When the loop's public surface is an async generator, the carved version is still a generator: the machine runs the loop head, each pass is an actor, and the events each pass yields reach the consumer through a bridge. Hand each event over with a `put` that resolves only on the consumer's next pull:
+
+```ts
+import { createAsyncLogic } from "xstate";
+import { z } from "zod";
+import { runAgent, setupAgent } from "@statelyai/agent";
+
+function createPullBridge<T>() {
+  const pending: { value: T; pulled: (more: boolean) => void }[] = [];
+  let wake: (() => void) | undefined;
+  let ended = false;
+  const notify = () => {
+    const resume = wake;
+    wake = undefined;
+    resume?.();
+  };
+  return {
+    // Producer side: resolves true on the consumer's next pull, false once it stopped.
+    put(value: T): Promise<boolean> {
+      if (ended) return Promise.resolve(false);
+      return new Promise<boolean>((pulled) => {
+        pending.push({ value, pulled });
+        notify();
+      });
+    },
+    // Consumer side: yields each value until the run settles, then returns its result.
+    async *stream<R>(run: Promise<R>): AsyncGenerator<T, R> {
+      const end = () => {
+        ended = true;
+        for (const item of pending.splice(0)) item.pulled(false);
+        notify();
+      };
+      run.then(end, end);
+      let current: { pulled: (more: boolean) => void } | undefined;
+      try {
+        while (true) {
+          while (!pending.length && !ended) await new Promise<void>((resolve) => (wake = resolve));
+          const item = pending.shift();
+          if (!item) return await run;
+          current = item;
+          yield item.value;
+          current = undefined;
+          item.pulled(true);
+        }
+      } finally {
+        // The consumer stopped: release the pass, then wait for the run to unwind.
+        if (current) {
+          current.pulled(false);
+          await run;
+        }
+      }
+    },
+  };
+}
+
+type LoopEvent = { type: "tool_start"; name: string } | { type: "done" };
+declare function legacyPass(): AsyncGenerator<LoopEvent>;
+
+async function* carvedLoop(): AsyncGenerator<LoopEvent> {
+  const bridge = createPullBridge<LoopEvent>();
+  const pass = createAsyncLogic({
+    run: async () => {
+      for await (const event of legacyPass()) {
+        // `return` here calls the legacy generator's `return()`, so its `finally` runs (if it does not yield).
+        if (!(await bridge.put(event))) return { closed: true };
+      }
+      return { closed: false };
+    },
+  });
+  const loop = setupAgent({ context: z.object({}), actors: { pass } }).createMachine({
+    context: {},
+    initial: "running",
+    states: {
+      running: { invoke: { src: "pass", onDone: { target: "done" } } },
+      done: { type: "final" },
+    },
+  });
+  // Reject on an error result, so a failure while unwinding also throws from `.return()`.
+  const run = runAgent(loop, {}).then((result) => {
+    if (result.status === "error") throw result.error;
+    return result;
+  });
+  yield* bridge.stream(run);
+}
+```
+
+This machine runs one pass. A loop head re-enters `running` from `onDone` until a pass reports that the loop is finished, and each pass hands its events to the same bridge.
+
+- Await `put` before the pass runs its next effect. That is the backpressure rule: the legacy generator stays suspended at its `yield` until the consumer pulls. A queue that pushes and moves on runs the next effect, such as a tool call that places a trade, before the consumer has seen the event before it.
+- A consumer that stops (`break`, `.return()`) makes the pending `put` resolve `false`. The pass stops iterating, the legacy generator's `finally` blocks run, and `.return()` resolves after the run settles. A stopped consumer skips the code after `yield*`, so check the run's status in the promise passed to `stream`, as above: a legacy `finally` that throws then throws from `.return()`.
+- `for await` calls the legacy generator's `return()` once and does not resume it. A legacy `finally` that yields stops at that `yield`, and the rest of the block never runs. Keep yields out of legacy `finally` blocks, or drive the generator with `next()` and `return()` by hand and forward each value it yields while unwinding.
+- This bridge does not forward `.throw()`. To support it, reject the pending `put` with the consumer's error and pass it to the legacy generator's `throw()`.
+- One bridge serves one run.
 
 ## Step 0: wrap
 
@@ -185,7 +282,7 @@ resolving: {
 
 ### Live objects
 
-A store, a class instance, a session or a cancellation token cannot go in context, input or events: those are journaled JSON. Bind the actors and actions that need them per run, as closures, in the function that starts the run.
+A store, a class instance or a session cannot go in context, input or events: those are journaled JSON. Bind the actors and actions that need them per run, as closures, in the function that starts the run.
 
 ```ts no-check
 const machine = setupAgent({
@@ -211,7 +308,8 @@ async function agenticLoop(agent: Agent, task: Task) {
 - `runAgent`'s `actions` and `actors` are merged onto the machine for that run only. Concurrent runs each see their own objects.
 - `actions` keys and params are checked against the actions declared in `setupAgent`. Declare a no-op for each; it is the default for tests and `explorePaths`.
 - Only actors and actions read live objects. A guard, a `choice` or a transition function that reads one makes a decision the log does not record, so replay, resume and `explorePaths` can reach another state. Copy what the machine branches on into an actor's output.
-- An action runs through `enq(...)`, after the transition. A `{ context }` it returns is ignored.
+- An action runs through `enq(...)`, after the transition. A `{ context }` it returns is ignored. An action receives only what `enq` passes it, with no `AbortSignal`.
+- An actor reads cancellation from its `run` argument, `createAsyncLogic({ run: async ({ input, signal }) => ... })`, and an executor from its second argument, `info.signal`. That signal aborts when the run aborts or the invoking state exits. A host `AbortSignal` captured in a closure misses the state exit.
 - Resume binds the same way: the host builds the actors and actions again and passes them with the snapshot or `store`. Nothing about the live objects is journaled.
 - An effect whose result is a live object (an agent instance) records an id. Keep the id-to-object `Map` in the same function, created per run, never at module level.
 
