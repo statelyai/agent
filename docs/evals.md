@@ -397,7 +397,7 @@ The evals tools diagnose; they do not write changes. An improvement round has th
 
 1. **Diagnose.** Find where runs fail with `foldTraces` (per-state stats and `blame`), `traceCoverage`, and `firstDivergence`.
 2. **Propose.** A person or a model writes the change: a guard, a prompt in a request config, a cap, an approval rule.
-3. **Gate.** The change ships only when every proved rule still holds (`canReach` returns `reachable: false` and `complete: true`) and replaying the recorded scenarios on the changed machine shows no regression (`compareRuns`, from `@statelyai/agent/testing`).
+3. **Gate.** The change ships only when every proved rule still holds (`canReach` returns `reachable: false` and `complete: true` for each `input` and `outputs` table the rule was proved with, since a proof covers only those) and replaying the recorded scenarios on the changed machine shows no regression (`compareRuns`, from `@statelyai/agent/testing`).
 
 A change that looks better on the traces can still break a rule. For example, auto-approving refunds up to $250 removes every slow approval in the traces and also pays refunds over $200 with no person's approval. The `canReach` gate is what rejects it.
 
