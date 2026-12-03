@@ -27,6 +27,7 @@ const COMPILER_OPTIONS: ts.CompilerOptions = {
   paths: {
     "@statelyai/agent": ["./src/index.ts"],
     "@statelyai/agent/ai-sdk": ["./src/ai-sdk/index.ts"],
+    "@statelyai/agent/describe": ["./src/describe/index.ts"],
     "@statelyai/agent/evals": ["./src/evals/index.ts"],
     "@statelyai/agent/log": ["./src/log/index.ts"],
     "@statelyai/agent/testing": ["./src/testing/index.ts"],
