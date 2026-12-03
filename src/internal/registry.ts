@@ -48,20 +48,27 @@ export function setAgentExecutionOptions(machine: unknown, options: AgentExecuti
 /**
  * Reads the options registered for `machine`, falling back to the root `config`
  * key so a `.provide(...)`-rebound machine (e.g. the one behind a `runToQuiescence`
- * result snapshot) resolves the same pack. A machine `setupAgent` did not build
- * falls back to the event schemas XState's own `setup({ schemas })` put on it,
- * so its payloads are still validated.
+ * result snapshot) resolves the same pack.
  */
 export function getAgentExecutionOptions(machine: unknown): AgentExecutionOptions | undefined {
   if (!machine || typeof machine !== "object") return undefined;
   const direct = agentExecutionOptions.get(machine);
   if (direct) return direct;
   const config = machineConfigKey(machine);
-  const viaConfig = config ? agentExecutionOptions.get(config) : undefined;
-  if (viaConfig) return viaConfig;
-  const own = (machine as { schemas?: { events?: unknown } }).schemas?.events;
+  return config ? agentExecutionOptions.get(config) : undefined;
+}
+
+/**
+ * The schemas to validate `machine`'s payloads with: the registered ones, or
+ * for a machine `setupAgent` did not build, the event schemas XState's own
+ * `setup({ schemas })` put on it.
+ */
+export function getValidationSchemas(machine: unknown): AgentExecutionOptions["schemas"] {
+  const registered = getAgentExecutionOptions(machine)?.schemas;
+  if (registered) return registered;
+  const own = (machine as { schemas?: { events?: unknown } } | undefined)?.schemas?.events;
   return own && typeof own === "object"
-    ? { schemas: { events: own as NonNullable<AgentExecutionOptions["schemas"]>["events"] } }
+    ? { events: own as NonNullable<AgentExecutionOptions["schemas"]>["events"] }
     : undefined;
 }
 
@@ -101,8 +108,11 @@ export function getRegisteredAgentExecutionOptions(
   machine: AnyActorLogic,
   options?: Partial<AgentExecutionOptions>,
 ): AgentExecutionOptions {
+  const registered = getAgentExecutionOptions(machine);
+  const schemas = getValidationSchemas(machine);
   return {
-    ...getAgentExecutionOptions(machine),
+    ...registered,
+    ...(schemas ? { schemas } : {}),
     ...options,
   };
 }

@@ -40,3 +40,13 @@ describe("the execution-options registry", () => {
     });
   });
 });
+
+describe("getAgentSchemas on a plain XState machine", () => {
+  test("stays undefined, so hosts can read the machine's own schemas", async () => {
+    const { getAgentSchemas } = await import("../index.js");
+    const machine = setup({
+      schemas: { context: z.object({}), events: { GO: z.object({}) } },
+    }).createMachine({ context: {}, on: { GO: () => ({}) } });
+    expect(getAgentSchemas(machine)).toBeUndefined();
+  });
+});
