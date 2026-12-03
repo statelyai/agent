@@ -372,6 +372,12 @@ const stringOutputSchema: StandardSchemaV1<string> = {
 
 const noInputSchema = passthroughSchema as StandardSchemaV1<undefined>;
 
+// Whether a schema has a Standard JSON Schema converter. A converter that
+// throws still counts: the schema has one, it just cannot represent itself.
+function hasJsonSchemaConverter(schema: StandardSchemaV1): boolean {
+  return typeof schema["~standard"].jsonSchema?.input === "function";
+}
+
 /**
  * Validates a request's output. A schema with no Standard JSON Schema converter
  * (a plain Valibot object, for example) makes the request run as plain text,
@@ -382,7 +388,7 @@ function validateTextOutput<T>(schema: StandardSchemaV1<T>, output: unknown): T 
   try {
     return validateSchemaSync(schema, output);
   } catch (error) {
-    if (typeof output === "string" && readJsonSchemaInput(schema) === undefined) {
+    if (typeof output === "string" && !hasJsonSchemaConverter(schema)) {
       throw new Error(
         `${(error as Error).message}. The output schema exposes no JSON Schema ` +
           "(Standard JSON Schema, `~standard.jsonSchema`), so the request ran as plain text. " +

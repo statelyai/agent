@@ -18,6 +18,9 @@ describe("a raw JSON Schema tool inputSchema (MCP)", () => {
     expect(isRawJsonSchema({ jsonSchema: mcpInputSchema, validate: () => ({}) })).toBe(false);
     expect(isRawJsonSchema({ "~standard": {}, type: "object" })).toBe(false);
     expect(isRawJsonSchema({ description: "not a schema" })).toBe(false);
+    expect(
+      isRawJsonSchema({ required: ["orderId"], additionalProperties: { type: "string" } }),
+    ).toBe(true);
   });
 
   test("reaches the model through the AI SDK adapter", async () => {

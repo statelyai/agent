@@ -357,6 +357,17 @@ const JSON_SCHEMA_KEYWORDS = [
   "enum",
   "const",
   "items",
+  "required",
+  "additionalProperties",
+  "patternProperties",
+  "propertyNames",
+  "minProperties",
+  "maxProperties",
+  "not",
+  "if",
+  "$defs",
+  "definitions",
+  "$id",
 ] as const;
 
 /**
@@ -402,15 +413,21 @@ export function readJsonSchemaInput(
   if (options !== undefined) {
     return converter.input(options);
   }
-  let lastError: unknown;
-  for (const target of JSON_SCHEMA_TARGETS) {
+  const input = converter.input.bind(converter);
+  const attempt = (index: number): unknown => {
+    const target = JSON_SCHEMA_TARGETS[index];
+    const next = index + 1 < JSON_SCHEMA_TARGETS.length;
+    let result: unknown;
     try {
-      return converter.input({ target });
+      result = input({ target });
     } catch (error) {
-      lastError = error;
+      if (next) return attempt(index + 1);
+      throw error;
     }
-  }
-  throw lastError;
+    // An async converter rejects instead of throwing; try the next target then too.
+    return result instanceof Promise && next ? result.catch(() => attempt(index + 1)) : result;
+  };
+  return attempt(0);
 }
 
 /**

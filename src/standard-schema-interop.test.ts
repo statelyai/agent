@@ -60,6 +60,23 @@ describe("Standard JSON Schema converters that require a target", () => {
     expect(await getJsonSchema(schema)).toEqual(decisionJson);
   });
 
+  test("an async converter that rejects a target falls back to the next", async () => {
+    const schema: StandardSchemaV1 = {
+      "~standard": {
+        version: 1,
+        vendor: "async-test",
+        validate: (value: unknown) => ({ value }),
+        jsonSchema: {
+          input: async (options: { target: string }) => {
+            if (options.target !== "draft-07") throw new Error("unsupported");
+            return decisionJson;
+          },
+        },
+      },
+    };
+    expect(await getJsonSchema(schema)).toEqual(decisionJson);
+  });
+
   test("a converter without draft 2020-12 falls back to draft-07", () => {
     const schema = strictSchema(decisionJson, isDecision, ["draft-07"]);
     expect(getJsonSchemaSync(schema)).toEqual(decisionJson);
@@ -133,6 +150,28 @@ describe("callable Standard Schemas (ArkType)", () => {
     expect(() => parseAgentEvent(machine, { type: "DECIDE", decision: "maybe" })).toThrow(
       /invalid value/,
     );
+  });
+});
+
+describe("an output schema whose converter throws", () => {
+  test("keeps the validation error", async () => {
+    const throwing: StandardSchemaV1<{ decision: string }> = {
+      "~standard": {
+        version: 1,
+        vendor: "throwing",
+        validate: (value: unknown) =>
+          isDecision(value) ? { value } : { issues: [{ message: "Expected Object" }] },
+        jsonSchema: {
+          input: () => {
+            throw new Error("cannot represent");
+          },
+        },
+      },
+    };
+    const logic = createTextLogic({ model: "m", prompt: "decide", schemas: { output: throwing } });
+    await expect(
+      logic.execute(undefined, { generateText: async () => ({ result: "approve" }) }),
+    ).rejects.toThrow(/^Expected Object$/);
   });
 });
 
