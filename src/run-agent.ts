@@ -4,6 +4,7 @@ import {
   getNextTransitions,
   isMachineSnapshot,
   stopActor,
+  terminateActor,
   type AnyActor,
   type AnyActorLogic,
   type AnyActorRef,
@@ -3857,9 +3858,17 @@ export function createAgentRuntime<TMachine extends AnyStateMachine>(
     if (snapshot.status !== "active") return;
     for (const child of Object.values(snapshot.children ?? {}) as (RestoredChild | undefined)[]) {
       if (!child) continue;
-      const event = completionOf(child);
-      if (event !== undefined && child._restored) {
-        child.system?.sendEvent?.(child, actor, event);
+      const childSnapshot = child.getSnapshot() as ChildSnapshot;
+      const finished = childSnapshot.status === "done" || childSnapshot.status === "error";
+      if (finished && child._restored) {
+        // XState delivers a lifecycle notification only when its runtime
+        // minted it, so re-terminate the child to have XState send it again.
+        terminateActor(
+          child as AnyActor,
+          childSnapshot.status === "done"
+            ? { status: "done", output: childSnapshot.output, error: undefined }
+            : { status: "error", output: undefined, error: childSnapshot.error },
+        );
       } else {
         reportRestoredCompletions(child);
       }

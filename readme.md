@@ -50,7 +50,7 @@ Stately Agent 2 is in alpha. APIs may change before the stable release.
 pnpm add @statelyai/agent@2.0.0-alpha.41 xstate@6.0.0-beta.2 zod
 ```
 
-XState is pinned to the exact version the package peers on while its experimental durable restoration API evolves.
+The published `2.0.0-alpha.41` requires exactly `xstate@6.0.0-beta.2`. From the next release, the package's peer range is `^6.0.0-beta.8`: XState `6.0.0-beta.8`, a later `6.0.0` prerelease, or a stable 6.x release (not a prerelease of a later version, such as `6.1.0-beta.0`). Install an exact supported version, not the `beta` dist-tag.
 
 For the optional Vercel AI SDK executor:
 
@@ -77,7 +77,7 @@ Upgrading from an earlier alpha: see [Upgrading between alphas](https://github.c
 Requirements:
 
 - Node 22 or newer.
-- XState exactly the version in the package's `peerDependencies`. This source checkout requires `6.0.0-beta.4`; the published release above requires `6.0.0-beta.2`.
+- XState in the range in the package's `peerDependencies`. This source checkout accepts `^6.0.0-beta.8`; the published release above requires exactly `6.0.0-beta.2`.
 - TypeScript 5.4 or newer. Older versions accept the code, but callback parameters in `createMachine` silently become `any`.
 - A [Standard Schema](https://standardschema.dev) library: zod 4, zod 3.24 or newer, Valibot, or ArkType. `setupAgent` throws `invalid-schema` for zod 3.23 and earlier.
 - The package is ESM-first. CommonJS builds are published too, so `require()` works. Subpath imports (`@statelyai/agent/testing`) resolve under every `moduleResolution`, including `node`.
