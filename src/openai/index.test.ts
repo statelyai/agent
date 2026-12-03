@@ -208,6 +208,72 @@ describe("result mapping (pure helpers)", () => {
   });
 });
 
+describe("createOpenAiExecutors: Responses API parameters and built-in tools", () => {
+  test("Responses-only settings reach responses.create, merged with reasoning_effort", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const create = vi.fn(async (_params: any) => responseWith([textOutput("hi")]));
+    const { generateText } = createOpenAiExecutors({
+      client: stubResponsesClient(create),
+      api: "responses",
+      settings: () => ({
+        previous_response_id: "resp_1",
+        include: ["reasoning.encrypted_content"],
+        truncation: "auto",
+        reasoning: { summary: "auto" },
+        reasoning_effort: "high",
+      }),
+    });
+
+    await generateText(textRequest());
+
+    expect(create.mock.calls[0]![0]).toMatchObject({
+      previous_response_id: "resp_1",
+      include: ["reasoning.encrypted_content"],
+      truncation: "auto",
+      reasoning: { summary: "auto", effort: "high" },
+    });
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  test("a Responses-only setting on a Chat Completions call is dropped with a correct warning", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const create = vi.fn(async (_params: any) => ({ choices: [choice("hi")] }));
+    const { generateText } = createOpenAiExecutors({
+      client: stubClient(create),
+      settings: () => ({ previous_response_id: "resp_1" }),
+    });
+
+    await generateText(textRequest());
+
+    expect(create.mock.calls[0]![0]).not.toHaveProperty("previous_response_id");
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("`previous_response_id` is a Responses API parameter"),
+    );
+    warn.mockRestore();
+  });
+
+  test("a built-in tool is sent as given on the Responses API", async () => {
+    const create = vi.fn(async (_params: any) => responseWith([textOutput("hi")]));
+    const { generateText } = createOpenAiExecutors({ client: stubResponsesClient(create) });
+
+    await generateText(textRequest({ tools: { search: { type: "web_search" } } }));
+
+    expect(create.mock.calls[0]![0].tools).toEqual([{ type: "web_search" }]);
+  });
+
+  test("a built-in tool on a Chat Completions call fails with the reason", async () => {
+    const { generateText } = createOpenAiExecutors({
+      client: stubClient(async () => ({ choices: [choice("hi")] })),
+      api: "chat",
+    });
+
+    await expect(
+      generateText(textRequest({ tools: { search: { type: "web_search" } } })),
+    ).rejects.toThrow(/built-in tool `web_search` needs the Responses API/);
+  });
+});
+
 describe("createOpenAiExecutors: settings", () => {
   test("a `settings` map keyed by model ref applies to that ref's calls only", async () => {
     const create = vi.fn(async (_params: any) => ({ choices: [choice("hi")] }));

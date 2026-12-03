@@ -58,7 +58,7 @@ describe("a raw JSON Schema tool inputSchema (MCP)", () => {
 
   test("is the OpenAI function parameters", () => {
     const [tool] = toOpenAiTools({ lookupOrder: { inputSchema: mcpInputSchema } });
-    expect(tool?.parameters).toEqual(mcpInputSchema);
+    expect(tool).toMatchObject({ type: "function", parameters: mcpInputSchema });
   });
 
   test("is the TanStack AI tool inputSchema", () => {

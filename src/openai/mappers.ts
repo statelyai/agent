@@ -16,6 +16,7 @@ import type {
   FunctionTool,
   ResponseInputContent,
   ResponseInputItem,
+  Tool,
 } from "openai/resources/responses/responses.js";
 import type { AgentFinishReason, AgentTextRequest } from "../text-logic.js";
 import type { AgentEventDescriptor } from "../events.js";
@@ -211,10 +212,15 @@ function staticDescription(descriptor: AgentTool): string | undefined {
 /** One Responses API function tool per `AgentTools` entry. `strict` is sent as
  * `false` because the Responses API defaults it to `true`, and arbitrary JSON
  * Schema (e.g. from Zod) may fall outside OpenAI's strict-mode subset. */
-export function toOpenAiTools(tools: AgentTools): FunctionTool[] {
-  return Object.entries(tools).flatMap(([name, descriptor]) => {
+export function toOpenAiTools(tools: AgentTools): Tool[] {
+  return Object.entries(tools).flatMap(([name, descriptor]): Tool[] => {
     if (!descriptor) {
       return [];
+    }
+    // A Responses built-in tool (`{ type: "web_search" }`, `file_search`,
+    // `mcp`, …) runs on OpenAI's side: send it as given.
+    if (isBuiltInTool(descriptor)) {
+      return [descriptor as unknown as Tool];
     }
     const inputSchema = typeof descriptor === "function" ? undefined : descriptor.inputSchema;
     return [
@@ -227,6 +233,13 @@ export function toOpenAiTools(tools: AgentTools): FunctionTool[] {
       },
     ];
   });
+}
+
+/** True for an OpenAI built-in tool: a `type` other than `function`, and no `execute`. */
+function isBuiltInTool(descriptor: AgentTool): boolean {
+  if (typeof descriptor !== "object") return false;
+  const { type, execute } = descriptor as { type?: unknown; execute?: unknown };
+  return typeof type === "string" && type !== "function" && execute === undefined;
 }
 
 /**
@@ -257,8 +270,25 @@ export function toOpenAiEventTools(events: AgentEventDescriptor[]): FunctionTool
 }
 
 /** Responses API function tools as Chat Completions tools, for `api: 'chat'`. */
-export function toChatTools(tools: FunctionTool[]): ChatCompletionTool[] {
-  return tools.map(({ name, description, parameters, strict }) => ({
+export function toChatTools(tools: Tool[]): ChatCompletionTool[] {
+  return tools.map((tool) => {
+    if (tool.type !== "function") {
+      throw new Error(
+        `@statelyai/agent/openai: the built-in tool \`${tool.type}\` needs the Responses API, ` +
+          'but this call uses Chat Completions (`api: "chat"`). Remove `api: "chat"` to use it.',
+      );
+    }
+    return toChatFunctionTool(tool);
+  });
+}
+
+function toChatFunctionTool({
+  name,
+  description,
+  parameters,
+  strict,
+}: FunctionTool): ChatCompletionTool {
+  return {
     type: "function" as const,
     function: {
       name,
@@ -266,7 +296,7 @@ export function toChatTools(tools: FunctionTool[]): ChatCompletionTool[] {
       parameters: parameters ?? {},
       ...(strict != null ? { strict } : {}),
     },
-  }));
+  };
 }
 
 /** {@link toOpenAiToolChoice} in Chat Completions' shape, for `api: 'chat'`. */
