@@ -22,11 +22,11 @@
 import { z } from "zod";
 import {
   createTextLogic,
-  describeMachine,
   type AgentEventLogStore,
   type AgentRequestExecutor,
   type AgentWorkflowConfig,
 } from "@statelyai/agent";
+import { describeMachine } from "@statelyai/agent/describe";
 import { createInMemoryEventLogStore } from "@statelyai/agent/log";
 import { verifyAgentConfig, type VerifyAgentConfigResult } from "@statelyai/agent/validate";
 import { boardFeatures, FEATURE_NAMES, FEATURES } from "./features.js";
