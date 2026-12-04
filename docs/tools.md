@@ -169,7 +169,7 @@ Model the tool loop as machine states when it needs states of its own:
 - To approve, edit, or reject one proposed call, with a model redo on reject, start from [examples/review-tool-calls](https://github.com/statelyai/agent/blob/next/examples/review-tool-calls/index.ts).
 - To model each think, act, and observe turn as its own transition, use explicit request, tool, and observation states.
 
-> **Note:** There is no built-in MCP client. MCP discovery, auth, and transport are the host's responsibility. Pass the discovered tool descriptors into `tools` like any other tool. See [Scope](scope.md).
+> **Note:** There is no built-in MCP client. MCP discovery, auth, and transport are the host's responsibility. Pass the discovered tool descriptors into `tools` like any other tool. A raw JSON Schema `inputSchema`, which is what an MCP server lists, is sent as the tool's parameters by every adapter. See [Scope](scope.md).
 
 ## Approval gate
 

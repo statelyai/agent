@@ -1,0 +1,14 @@
+{
+  "//": "Compiles a consumer with exactOptionalPropertyTypes against the SHIPPED .d.ts (imports by package name, resolved through package.json exports). Run after a build; part of typecheck:example-packages.",
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": []
+  },
+  "include": ["index.ts"]
+}

@@ -7,7 +7,7 @@ import type {
   InferOutput,
   StandardSchemaV1,
 } from "./types.js";
-import { getJsonSchemaSync, validateSchemaSync } from "./utils.js";
+import { getJsonSchemaSync, readJsonSchemaInput, validateSchemaSync } from "./utils.js";
 import type { AgentDecisionExecutor, AgentDecisionInput } from "./decision.js";
 import type { ChosenEvent } from "./types.js";
 import type { AgentActInput } from "./act.js";
@@ -372,6 +372,35 @@ const stringOutputSchema: StandardSchemaV1<string> = {
 
 const noInputSchema = passthroughSchema as StandardSchemaV1<undefined>;
 
+// Whether a schema has a Standard JSON Schema converter. A converter that
+// throws still counts: the schema has one, it just cannot represent itself.
+function hasJsonSchemaConverter(schema: StandardSchemaV1): boolean {
+  return typeof schema["~standard"].jsonSchema?.input === "function";
+}
+
+/**
+ * Validates a request's output. A schema with no Standard JSON Schema converter
+ * (a plain Valibot object, for example) makes the request run as plain text,
+ * so a schema that expects an object then rejects the model's text. The error
+ * says why, and how to get structured output.
+ */
+function validateTextOutput<T>(schema: StandardSchemaV1<T>, output: unknown): T {
+  try {
+    return validateSchemaSync(schema, output);
+  } catch (error) {
+    if (typeof output === "string" && !hasJsonSchemaConverter(schema)) {
+      throw new Error(
+        `${(error as Error).message}. The output schema exposes no JSON Schema ` +
+          "(Standard JSON Schema, `~standard.jsonSchema`), so the request ran as plain text. " +
+          "For structured output, use a schema that has one: Zod 4, or Valibot wrapped " +
+          "with `toStandardJsonSchema` from `@valibot/to-json-schema`.",
+        { cause: error },
+      );
+    }
+    throw error;
+  }
+}
+
 // Builds the unbound `agent.generateText`/`agent.streamText` builtin actor logic registered by setupAgent.
 function createBuiltinTextActor(
   src: typeof GENERATE_TEXT_ACTOR | typeof STREAM_TEXT_ACTOR,
@@ -407,7 +436,7 @@ function createBuiltinTextActor(
       );
 
       return {
-        result: validateSchemaSync(outputSchema, output),
+        result: validateTextOutput(outputSchema, output),
         messages: responseMessagesOf(raw),
       };
     },
@@ -679,7 +708,7 @@ export function createTextLogic<
       );
 
       return {
-        result: validateSchemaSync<TOutput>(schemas.output, output),
+        result: validateTextOutput<TOutput>(schemas.output, output),
         messages: responseMessagesOf(result),
       };
     },
@@ -699,7 +728,7 @@ export function createTextLogic<
       );
 
       return {
-        result: validateSchemaSync<TOutput>(schemas.output, output),
+        result: validateTextOutput<TOutput>(schemas.output, output),
         messages: responseMessagesOf(raw),
       };
     },
@@ -978,8 +1007,15 @@ export function providerOutputSchema(
         return { value: parsed };
       },
       jsonSchema: {
-        input: () => {
-          const innerJson = inner["~standard"].jsonSchema?.input?.();
+        input: (options?: Record<string, unknown>) => {
+          // A caller may ask for a draft the inner converter does not support
+          // (the AI SDK asks for draft-07); fall back to the drafts it does.
+          let innerJson: unknown;
+          try {
+            innerJson = readJsonSchemaInput(inner, options);
+          } catch {
+            innerJson = readJsonSchemaInput(inner);
+          }
           return innerJson instanceof Promise ? innerJson.then(buildJson) : buildJson(innerJson);
         },
       },

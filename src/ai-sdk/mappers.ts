@@ -14,7 +14,7 @@ import {
   type AgentFinishReason,
   type AgentTextRequest,
 } from "../text-logic.js";
-import { isStandardSchema } from "../utils.js";
+import { isRawJsonSchema, isStandardSchema } from "../utils.js";
 import { decisionOptionIds, renderDecisionAttempts } from "../decision.js";
 import type {
   AgentDecisionOption,
@@ -88,7 +88,13 @@ export function toAiSdkTools(tools: AgentTools) {
       (descriptor.schemas as { input?: StandardSchemaV1 } | undefined)?.input;
     const toolOptions = {
       description: descriptor.description,
-      inputSchema: inputSchema ? (inputSchema as FlexibleSchema<unknown>) : unknownSchema,
+      // A raw JSON Schema (an MCP tool's `inputSchema`) is not a schema the
+      // SDK reads directly; `jsonSchema()` wraps it.
+      inputSchema: isRawJsonSchema(inputSchema)
+        ? jsonSchema(inputSchema)
+        : inputSchema
+          ? (inputSchema as FlexibleSchema<unknown>)
+          : unknownSchema,
     };
 
     if (descriptor.execute) {
