@@ -22,7 +22,7 @@ import type {
   ChatCompletionMessageParam,
 } from "openai/resources/chat/completions/completions.js";
 import type {
-  FunctionTool,
+  Tool,
   Response,
   ResponseCreateParamsNonStreaming,
   ResponseFunctionToolCall,
@@ -223,6 +223,24 @@ const RESPONSES_SHARED_SETTINGS = [
   "user",
 ];
 
+// Responses API parameters with no Chat Completions equivalent. They pass
+// through on Responses calls and are dropped, with a warning, on Chat calls.
+const RESPONSES_ONLY_SETTINGS = [
+  "include",
+  "max_tool_calls",
+  "previous_response_id",
+  "reasoning",
+  "truncation",
+] as const;
+
+const isResponsesOnlySetting = (key: string): boolean =>
+  (RESPONSES_ONLY_SETTINGS as readonly string[]).includes(key);
+
+// Responses API parameters this adapter cannot honor. It waits for each
+// response (`background` returns before the answer exists) and replays tool
+// turns itself (a `conversation` already stores them, so they would repeat).
+const UNSUPPORTED_RESPONSES_SETTINGS = ["background", "conversation"];
+
 /** Chat Completions settings `toResponsesSettings` renames onto the Responses API. */
 const RESPONSES_TRANSLATED_SETTINGS = [
   "max_completion_tokens",
@@ -233,38 +251,82 @@ const RESPONSES_TRANSLATED_SETTINGS = [
 
 /**
  * Translates Chat Completions settings onto the Responses API: the settings it
- * shares by name pass through, `reasoning_effort` becomes `reasoning.effort`,
- * `max_completion_tokens` (or `max_tokens`) becomes `max_output_tokens`, and
- * `verbosity` becomes `text.verbosity`. Everything else is Chat-only (`seed`,
- * `stop`, `logprobs`, `prediction`, …) and is dropped with a warning, the way
+ * shares by name pass through, as do the Responses-only parameters
+ * (`previous_response_id`, `include`, `truncation`, `reasoning`, …);
+ * `reasoning_effort` becomes `reasoning.effort`, `max_completion_tokens` (or
+ * `max_tokens`) becomes `max_output_tokens`, and `verbosity` becomes
+ * `text.verbosity`. Everything else is Chat-only (`seed`, `stop`, `logprobs`,
+ * `prediction`, …) and is dropped with a warning, the way
  * the AI SDK's Responses provider drops what it cannot send, rather than
  * failing the call. `warned` holds the keys already warned about, so a tool
  * loop warns once per key, not once per step.
  */
 function toResponsesSettings(settings: OpenAiCallSettings, warned: Set<string>) {
-  const { reasoning_effort, max_completion_tokens, max_tokens, verbosity } = settings;
+  const { reasoning_effort, max_completion_tokens, max_tokens, verbosity, reasoning } = settings;
   const entries = Object.entries(settings).filter(([, value]) => value !== undefined);
   const shared = Object.fromEntries(
-    entries.filter(([key]) => RESPONSES_SHARED_SETTINGS.includes(key)),
+    entries.filter(
+      ([key]) =>
+        RESPONSES_SHARED_SETTINGS.includes(key) ||
+        (isResponsesOnlySetting(key) && key !== "reasoning"),
+    ),
   );
   for (const [key] of entries) {
-    if (RESPONSES_SHARED_SETTINGS.includes(key) || RESPONSES_TRANSLATED_SETTINGS.includes(key)) {
+    if (
+      RESPONSES_SHARED_SETTINGS.includes(key) ||
+      RESPONSES_TRANSLATED_SETTINGS.includes(key) ||
+      isResponsesOnlySetting(key)
+    ) {
+      continue;
+    }
+    if (warned.has(key)) continue;
+    warned.add(key);
+    if (UNSUPPORTED_RESPONSES_SETTINGS.includes(key)) {
+      console.warn(
+        `@statelyai/agent/openai: \`${key}\` is not supported, so it was dropped from this call. ` +
+          "The adapter waits for each response and replays tool turns itself.",
+      );
+      continue;
+    }
+    console.warn(
+      `@statelyai/agent/openai: \`${key}\` is a Chat Completions setting with no Responses API ` +
+        `equivalent, so it was dropped from this call. A request's \`seed\` and \`stopSequences\` ` +
+        `map to \`seed\` and \`stop\`.`,
+    );
+  }
+  const maxOutputTokens = max_completion_tokens ?? max_tokens;
+  const reasoningParam =
+    reasoning != null || reasoning_effort != null
+      ? {
+          ...reasoning,
+          ...(reasoning_effort != null ? { effort: reasoning_effort } : {}),
+        }
+      : undefined;
+  return {
+    ...shared,
+    ...(reasoningParam ? { reasoning: reasoningParam } : {}),
+    ...(maxOutputTokens != null ? { max_output_tokens: maxOutputTokens } : {}),
+    ...(verbosity != null ? { text: { verbosity } } : {}),
+  };
+}
+
+/** Drops the Responses-only settings from a Chat Completions call, warning once per key. */
+function withoutResponsesOnly(settings: OpenAiCallSettings, warned: Set<string>) {
+  const kept: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(settings)) {
+    if (value === undefined) continue;
+    if (!isResponsesOnlySetting(key)) {
+      kept[key] = value;
       continue;
     }
     if (warned.has(key)) continue;
     warned.add(key);
     console.warn(
-      `@statelyai/agent/openai: the Responses API has no \`${key}\` parameter, so it was dropped ` +
-        `from this call. A request's \`seed\` and \`stopSequences\` map to \`seed\` and \`stop\`.`,
+      `@statelyai/agent/openai: \`${key}\` is a Responses API parameter, and this call uses ` +
+        'Chat Completions, so it was dropped. Set `api: "responses"` to send it.',
     );
   }
-  const maxOutputTokens = max_completion_tokens ?? max_tokens;
-  return {
-    ...shared,
-    ...(reasoning_effort != null ? { reasoning: { effort: reasoning_effort } } : {}),
-    ...(maxOutputTokens != null ? { max_output_tokens: maxOutputTokens } : {}),
-    ...(verbosity != null ? { text: { verbosity } } : {}),
-  };
+  return kept;
 }
 
 // ─── createOpenAiExecutors ───
@@ -287,7 +349,8 @@ function toResponsesSettings(settings: OpenAiCallSettings, warned: Set<string>) 
 export type OpenAiCallSettings = Omit<
   Partial<ChatCompletionCreateParamsNonStreaming>,
   "model" | "messages" | "tools" | "tool_choice" | "response_format" | "n" | "stream"
->;
+> &
+  Partial<Pick<ResponseCreateParamsNonStreaming, (typeof RESPONSES_ONLY_SETTINGS)[number]>>;
 
 /**
  * Options for {@link createOpenAiExecutors}.
@@ -319,7 +382,7 @@ export type CreateOpenAiExecutorsOptions = {
    * the Responses API. `'responses'`: every call uses `responses.create`, for a
    * host whose recorded traffic uses it.
    */
-  api?: "chat" | "responses";
+  api?: "chat" | "responses" | undefined;
   /**
    * How a `decide` request is answered: `'object'` (default), one
    * structured-output object naming the event; or `'tool'`, one function tool
@@ -327,11 +390,12 @@ export type CreateOpenAiExecutorsOptions = {
    * `parallel_tool_calls: false` and a multi-call answer rejected. A function
    * picks per request.
    */
-  decideMode?: DecisionModeOption;
-  resolveModel?: (modelRef: string) => string;
+  decideMode?: DecisionModeOption | undefined;
+  resolveModel?: ((modelRef: string) => string) | undefined;
   settings?:
     | Record<string, OpenAiCallSettings>
-    | ((request: AgentTextRequest | AgentDecisionRequest) => OpenAiCallSettings | undefined);
+    | ((request: AgentTextRequest | AgentDecisionRequest) => OpenAiCallSettings | undefined)
+    | undefined;
 };
 
 /** Resolves the host's `settings` option for one request. */
@@ -623,8 +687,10 @@ export function createOpenAiExecutors(options: CreateOpenAiExecutorsOptions): Op
     ({
       model: resolveModel(request.model),
       messages,
-      ...callSettings(options, request),
-      ...toOpenAiCallSettings(request),
+      ...withoutResponsesOnly(
+        { ...callSettings(options, request), ...toOpenAiCallSettings(request) },
+        warnedSettings,
+      ),
       ...extra,
     }) as ChatCompletionCreateParamsNonStreaming;
 
@@ -635,7 +701,7 @@ export function createOpenAiExecutors(options: CreateOpenAiExecutorsOptions): Op
   // with no calls, the `maxSteps` budget, or a client-side tool.
   const chatToolLoop = async (
     request: AgentTextRequest & { tools: AgentTools },
-    tools: FunctionTool[],
+    tools: Tool[],
     jsonSchema: Record<string, unknown> | undefined,
     info?: AgentRequestExecutorInfo,
   ): Promise<TextCallOutcome> => {
@@ -743,7 +809,7 @@ export function createOpenAiExecutors(options: CreateOpenAiExecutorsOptions): Op
   // it falls back to the single-call default like an absent value.
   const responsesToolLoop = async (
     request: AgentTextRequest & { tools: AgentTools },
-    tools: FunctionTool[],
+    tools: Tool[],
     jsonSchema: Record<string, unknown> | undefined,
     info?: AgentRequestExecutorInfo,
   ): Promise<TextCallOutcome> => {
@@ -752,7 +818,7 @@ export function createOpenAiExecutors(options: CreateOpenAiExecutorsOptions): Op
         ? Math.max(1, Math.floor(request.maxSteps))
         : 1;
     const input = toResponsesInput(toOpenAiMessages(request));
-    const toolChoice = toOpenAiToolChoice(request.toolChoice);
+    const toolChoice = toOpenAiToolChoice(request.toolChoice, request.tools);
     let response: Response;
     let usage: AgentCallUsage | undefined;
     let step = 0;
@@ -955,8 +1021,10 @@ export function createOpenAiExecutors(options: CreateOpenAiExecutorsOptions): Op
       {
         model: resolveModel(request.model),
         messages: toOpenAiMessages(request),
-        ...callSettings(options, request),
-        ...toOpenAiCallSettings(request),
+        ...withoutResponsesOnly(
+          { ...callSettings(options, request), ...toOpenAiCallSettings(request) },
+          warnedSettings,
+        ),
         stream: true,
         // Chat Completions omits usage from a stream unless asked, so ask —
         // it arrives on a final chunk with no choices.

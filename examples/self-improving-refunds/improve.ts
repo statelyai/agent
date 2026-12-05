@@ -19,11 +19,11 @@ import { z } from "zod";
 import type { Experimental_DecisionModel } from "ai";
 import {
   createTextLogic,
-  describeMachine,
   type AgentEventLogStore,
   type AgentWorkflowConfig,
   type ChosenEvent,
 } from "@statelyai/agent";
+import { describeMachine } from "@statelyai/agent/describe";
 import { createInMemoryEventLogStore } from "@statelyai/agent/log";
 import { verifyAgentConfig, type VerifyAgentConfigResult } from "@statelyai/agent/validate";
 import {

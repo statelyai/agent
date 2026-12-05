@@ -6,7 +6,7 @@ Install the published agent and its matching XState peer:
 pnpm add @statelyai/agent@2.0.0-alpha.42 xstate@6.0.0-beta.2 zod
 ```
 
-XState is pinned to the exact version the installed package's peer dependency names, because its experimental durable restoration API (`xstate/durable`) can still change between prereleases. `xstate@beta` can resolve to a newer prerelease that the package does not support.
+The published `2.0.0-alpha.41` requires exactly `xstate@6.0.0-beta.2`. From the next release, the package's peer range is `^6.0.0-beta.8`: XState `6.0.0-beta.8`, a later `6.0.0` prerelease, or a stable 6.x release (not a prerelease of a later version, such as `6.1.0-beta.0`). Install an exact supported version, not the `beta` dist-tag.
 
 Add `ai` and a provider only when using the optional AI SDK adapter.
 

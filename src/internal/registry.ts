@@ -12,7 +12,24 @@ export type AgentExecutionOptions = Pick<AgentRequestOptions, "schemas" | "actor
  * {@link setAgentExecutionOptions} and read through
  * {@link getAgentExecutionOptions}.
  */
-export const agentExecutionOptions = new WeakMap<object, AgentExecutionOptions>();
+export const agentExecutionOptions: WeakMap<object, AgentExecutionOptions> = sharedRegistry(
+  "executionOptions",
+  () => new WeakMap(),
+);
+
+/**
+ * One registry per process, not per module copy. An app can load this package
+ * twice (its CommonJS and ESM builds, or two bundles), and a machine built with
+ * one copy must still resolve its schemas and actors in the other; with
+ * module-local maps the second copy would skip payload validation silently.
+ * The key carries a format version so an incompatible future copy does not
+ * read entries it cannot understand.
+ */
+function sharedRegistry<T extends object>(name: string, create: () => T): T {
+  const key = Symbol.for(`@statelyai/agent/registry/v1/${name}`);
+  const holder = globalThis as unknown as Record<symbol, T | undefined>;
+  return (holder[key] ??= create());
+}
 
 /** The root `config` object a machine shares with every `.provide(...)` of itself. */
 function machineConfigKey(machine: unknown): object | undefined {
@@ -41,14 +58,34 @@ export function getAgentExecutionOptions(machine: unknown): AgentExecutionOption
   return config ? agentExecutionOptions.get(config) : undefined;
 }
 
+/**
+ * The schemas to validate `machine`'s payloads with: the registered ones, or
+ * for a machine `setupAgent` did not build, the event schemas XState's own
+ * `setup({ schemas })` put on it.
+ */
+export function getValidationSchemas(machine: unknown): AgentExecutionOptions["schemas"] {
+  const registered = getAgentExecutionOptions(machine)?.schemas;
+  if (registered) return registered;
+  const own = (machine as { schemas?: { events?: unknown } } | undefined)?.schemas?.events;
+  return own && typeof own === "object"
+    ? { events: own as NonNullable<AgentExecutionOptions["schemas"]>["events"] }
+    : undefined;
+}
+
 // Actor logic objects that are unbound placeholders (no host execution) and
 // carry no `kind` marker of their own — workflow-config actor stubs. createAgentRuntime's bind-time walk (§3.2) checks membership here to
 // fail fast on invokes that reach one of these unimplemented.
-export const unboundPlaceholderLogics = new WeakSet<object>();
+export const unboundPlaceholderLogics: WeakSet<object> = sharedRegistry(
+  "unboundPlaceholderLogics",
+  () => new WeakSet(),
+);
 /** Text/decision logics created WITH their own executor (withExecutor or the
  * factory's second arg) — these are runnable as-is, so the runtime's bind check
  * must not reject them as direct-object invoke srcs. */
-export const executorBoundLogics = new WeakSet<object>();
+export const executorBoundLogics: WeakSet<object> = sharedRegistry(
+  "executorBoundLogics",
+  () => new WeakSet(),
+);
 
 export function missingActor(src: string): AsyncActorLogic<unknown, unknown> {
   const logic = createAsyncLogic<unknown, unknown>({
@@ -71,8 +108,11 @@ export function getRegisteredAgentExecutionOptions(
   machine: AnyActorLogic,
   options?: Partial<AgentExecutionOptions>,
 ): AgentExecutionOptions {
+  const registered = getAgentExecutionOptions(machine);
+  const schemas = getValidationSchemas(machine);
   return {
-    ...getAgentExecutionOptions(machine),
+    ...registered,
+    ...(schemas ? { schemas } : {}),
     ...options,
   };
 }

@@ -33,7 +33,6 @@ import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
-  describeMachine,
   getAcceptedEvents,
   getAgentSchemas,
   getInteraction,
@@ -45,6 +44,7 @@ import {
   type EventOf,
   runAgent,
 } from "@statelyai/agent";
+import { describeMachine } from "@statelyai/agent/describe";
 
 const agentSetup = setupAgent({
   context: z.object({

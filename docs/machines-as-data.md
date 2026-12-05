@@ -392,7 +392,7 @@ hand-authored machines that use `enq.emit(...)`.
 `describeMachine(machine, { snapshot?, source?, helpers?, format? })` renders any machine, from a config or from TypeScript, as plain text a model can read. Use it as the prompt for a model that proposes an improved machine, or as extra context for a decider.
 
 ```ts
-import { describeMachine } from "@statelyai/agent";
+import { describeMachine } from "@statelyai/agent/describe";
 
 const prompt = `Propose an improved machine for this goal.\n\n${describeMachine(machine)}`;
 ```
@@ -434,7 +434,8 @@ The output is deterministic. The same machine always produces the same text.
 `format: "mermaid"` renders the machine as a Mermaid `stateDiagram-v2` diagram instead of text. It reads the same transitions as the text, including the targets of transitions written as functions, and needs no network connection. GitHub renders a fenced `mermaid` block in Markdown, so the output can go in a README, an issue, or a pull request.
 
 ```ts
-import { describeMachine, setupAgent } from "@statelyai/agent";
+import { setupAgent } from "@statelyai/agent";
+import { describeMachine } from "@statelyai/agent/describe";
 import { z } from "zod";
 
 const agent = setupAgent({

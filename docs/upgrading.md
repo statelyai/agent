@@ -9,7 +9,7 @@ This page lists the breaking changes an app on an earlier 2.0 alpha is most like
 
 ## Peer versions
 
-- **XState:** exactly the version in the package's `peerDependencies` (`6.0.0-beta.4` in this source checkout). Upgrade it in the same change as the agent package.
+- **XState:** a version in the range in the package's `peerDependencies` (`^6.0.0-beta.8` in this source checkout: `6.0.0-beta.8`, a later `6.0.0` prerelease, or a stable 6.x release (not a prerelease of a later version, such as `6.1.0-beta.0`)). Releases up to `2.0.0-alpha.41` require one exact XState version; upgrade XState in the same change as the agent package when moving off one of those.
 - **AI SDK:** `ai` 7.0.128 or newer for `@statelyai/agent/ai-sdk`, which imports `experimental_decide`. An older `ai` fails at import time with `does not provide an export named 'experimental_decide'`. Adapter SDKs are optional peers with no version range, so npm installs the core next to any `ai`, `openai`, `@tanstack/ai`, or `ajv`.
 - **Ajv:** `ajv` 8.20.0 or newer for `@statelyai/agent/validate`, which imports `ajv/dist/2020.js`. Ajv 6 installs, then fails when that subpath is imported.
 
@@ -22,6 +22,7 @@ This page lists the breaking changes an app on an earlier 2.0 alpha is most like
 | `assertAgentMachine`, `lintAgentMachine`, `simulateAgent`, `explorePaths`, `canReach` from `@statelyai/agent` | The same names from `@statelyai/agent/testing`. `assertAgentMachine(machine)` is also `lintAgentMachine(machine, { throw: true })`.                                                                                                                                                         |
 | `replay`, `initEntry`, `createReplayEntry`, `getUsageFromEvents`, the stores from `@statelyai/agent`          | The same names from `@statelyai/agent/log`.                                                                                                                                                                                                                                                 |
 | `setupAgent({ isIdle })`, `idleTags`                                                                          | Removed. A run settles `idle` when the machine waits on an event; `isAgentIdle(snapshot)` tells a human wait from a stuck machine.                                                                                                                                                          |
+| `describeMachine`, `DescribeMachineOptions` from `@statelyai/agent`                                           | The same names from `@statelyai/agent/describe`. The parser it uses no longer ships in the main entry.                                                                                                                                                                                     |
 | `explorePaths`/`canReach` option `maxNodes`                                                                   | `budget: { nodes }`, the one node cap. It counts nodes across the whole call, child searches included. Default 250,000. A node-cap stop no longer sets `hitPathCap`. `explorePaths` callers check `complete` or `partial`; `canReach` callers check `complete` (it has no `partial` field). |
 
 ## Changed shapes

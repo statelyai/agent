@@ -1,6 +1,6 @@
 {
   "name": "@statelyai/agent-demo",
-  "version": "0.0.1-alpha.30",
+  "version": "0.0.1-alpha.31",
   "private": true,
   "type": "module",
   "scripts": {
@@ -36,7 +36,7 @@
     "tailwind-merge": "^3.7.1",
     "tw-shimmer": "^0.4.14",
     "ws": "^8.23.0",
-    "xstate": "6.0.0-beta.4",
+    "xstate": "6.0.0-beta.8",
     "zod": "^4.6.7",
     "zustand": "^5.1.0"
   },

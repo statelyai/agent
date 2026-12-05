@@ -682,6 +682,66 @@ describe("maxSteps (multi-step tool loops)", () => {
     expect(result.modelCalls).toBe(3);
   });
 
+  test("a forced toolChoice applies to the first step only", async () => {
+    const choices: unknown[] = [];
+    const model = new MockLanguageModelV3({
+      doStream: async (options) => {
+        choices.push(options.toolChoice);
+        return {
+          stream: simulateReadableStream({
+            chunks: choices.length === 1 ? toolCallStreamChunks("call-1") : finalTextStreamChunks,
+          }),
+        };
+      },
+    });
+    const { streamText } = createAiSdkExecutors({ models: { m: model } });
+
+    const result = await streamText({
+      model: "m",
+      prompt: "hi",
+      maxSteps: 3,
+      toolChoice: "required",
+      tools: pingTool,
+    });
+
+    expect(result.result).toBe("done");
+    expect(choices).toEqual([{ type: "required" }, { type: "auto" }]);
+  });
+
+  test("a host prepareStep toolChoice wins over the first-step relaxation", async () => {
+    const choices: unknown[] = [];
+    const model = new MockLanguageModelV3({
+      doStream: async (options) => {
+        choices.push(options.toolChoice);
+        return {
+          stream: simulateReadableStream({
+            chunks:
+              choices.length < 3
+                ? toolCallStreamChunks(`call-${choices.length}`)
+                : finalTextStreamChunks,
+          }),
+        };
+      },
+    });
+    const { streamText } = createAiSdkExecutors({
+      models: { m: model },
+      settings: {
+        prepareStep: ({ stepNumber }) =>
+          stepNumber === 1 ? { toolChoice: "required" as const } : undefined,
+      },
+    });
+
+    await streamText({
+      model: "m",
+      prompt: "hi",
+      maxSteps: 3,
+      toolChoice: "required",
+      tools: pingTool,
+    });
+
+    expect(choices).toEqual([{ type: "required" }, { type: "required" }, { type: "auto" }]);
+  });
+
   test("streamText stays single-step when maxSteps is absent (regression: was ignored)", async () => {
     let calls = 0;
     const model = new MockLanguageModelV3({

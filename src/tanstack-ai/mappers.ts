@@ -13,7 +13,7 @@ import type {
   DataContent,
   ToolResultPart,
 } from "../types.js";
-import { getJsonSchemaSync, isStandardSchema } from "../utils.js";
+import { getJsonSchemaSync, getToolInputJsonSchema } from "../utils.js";
 
 // ─── Request → chat() mapping (pure, unit-testable) ───
 
@@ -181,11 +181,7 @@ export function toTanStackAiTools(tools: AgentTools): Tool[] {
       {
         name,
         description: staticDescription(descriptor),
-        inputSchema: (isStandardSchema(inputSchema)
-          ? getJsonSchemaSync(inputSchema)
-          : undefined) ?? {
-          type: "object",
-        },
+        inputSchema: getToolInputJsonSchema(inputSchema) ?? { type: "object" },
         ...(typeof execute === "function" ? { execute: (input: unknown) => execute(input) } : {}),
       } as Tool,
     ];

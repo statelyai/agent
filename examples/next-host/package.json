@@ -1,6 +1,6 @@
 {
   "name": "@statelyai/example-next-host",
-  "version": "0.0.1-alpha.30",
+  "version": "0.0.1-alpha.31",
   "private": true,
   "type": "module",
   "scripts": {
@@ -18,7 +18,7 @@
     "next": "^16.4.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "xstate": "6.0.0-beta.4",
+    "xstate": "6.0.0-beta.8",
     "zod": "^4.6.7"
   }
 }

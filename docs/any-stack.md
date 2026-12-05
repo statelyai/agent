@@ -46,7 +46,7 @@ Bind executors with `provideExecutors`, create a normal XState actor, and connec
 
 ## Durable or event-pushing host
 
-A host that cannot block on a run, such as a Durable Object woken by alarms, drives the transition loop itself. See [Write your own host loop](hosts.md#write-your-own-host-loop).
+`createAgentRuntime` runs on XState's durable transition loop (`xstate/durable`), and its event log is the journal a durable host persists. A host that cannot block on a run, such as a Durable Object woken by alarms, drives the transition loop itself. See [Write your own host loop](hosts.md#write-your-own-host-loop) and [The portable loop](choosing-a-run-mode.md#the-portable-loop).
 
 ## Examples
 

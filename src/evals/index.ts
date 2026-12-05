@@ -18,15 +18,6 @@ export type {
 export { firstDivergence } from "../first-divergence.js";
 export type { Divergence, FirstDivergenceOptions, TraceStep } from "../first-divergence.js";
 export type { FoldTracesOptions, StateStats } from "../fold-traces.js";
-export { proposeApprovalRules, proposeCaps } from "../propose-from-traces.js";
-export type {
-  ApprovalRuleProposal,
-  ApprovalVerdict,
-  CapProposal,
-  CapSpec,
-  ProposeApprovalRulesOptions,
-  ProposeCapsOptions,
-} from "../propose-from-traces.js";
 export { repeatRuns } from "../repeat-runs.js";
 export type {
   RepeatGroup,

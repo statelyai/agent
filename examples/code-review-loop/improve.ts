@@ -19,7 +19,6 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import {
   createTextLogic,
-  describeMachine,
   type AgentDecisionExecutor,
   type AgentEventLogStore,
   type AgentExecutorDecisionRequest,
@@ -27,6 +26,7 @@ import {
   type AgentWorkflowConfig,
   type ChosenEvent,
 } from "@statelyai/agent";
+import { describeMachine } from "@statelyai/agent/describe";
 import { createInMemoryEventLogStore } from "@statelyai/agent/log";
 import { verifyAgentConfig, type VerifyAgentConfigResult } from "@statelyai/agent/validate";
 import { ROUND_COST, runBatch, summarize, trailFromLog, type BatchMetrics } from "./bench.js";

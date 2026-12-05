@@ -35,6 +35,7 @@ import { createDecideActor } from "./decision.js";
 import { createActActor } from "./act.js";
 import { AgentError } from "./errors.js";
 import { isPlainObject } from "./internal/is-record.js";
+import { isStandardSchema } from "./utils.js";
 import { AGENT_USAGE_EVENT_TYPE, type AgentUsageEvent } from "./usage.js";
 import type { AgentInteractionMeta } from "./interaction.js";
 import { getAgentExecutionOptions, setAgentExecutionOptions } from "./internal/registry.js";
@@ -281,7 +282,7 @@ function normalizeEventSchemas<T extends AgentEventSchemaInputMap>(
 ): NormalizedEventSchemas<T> {
   return Object.fromEntries(
     Object.entries(events).map(([type, schema]) => {
-      if (schema && typeof schema === "object" && "~standard" in schema) return [type, schema];
+      if (isStandardSchema(schema)) return [type, schema];
       // `{}` is the shorthand for an event with no payload; anything else
       // without `~standard` is a schema this package cannot read.
       if (!(isPlainObject(schema) && Object.keys(schema).length === 0)) {
@@ -298,10 +299,7 @@ function normalizeEventSchemas<T extends AgentEventSchemaInputMap>(
  * reject would pass unchecked. Zod 3.23 and earlier are the usual cause.
  */
 function assertStandardSchema(schema: unknown, where: string): void {
-  if (
-    schema === undefined ||
-    (typeof schema === "object" && schema !== null && "~standard" in schema)
-  ) {
+  if (schema === undefined || isStandardSchema(schema)) {
     return;
   }
   throw new AgentError(
