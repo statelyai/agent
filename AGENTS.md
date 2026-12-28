@@ -8,7 +8,8 @@ Read "Core criteria" in `CONTRIBUTING.md` before changing the public API.
 
 ```sh
 pnpm install
-pnpm vitest run <file>   # tests for what you changed
+pnpm vitest run <file>   # tests for what you changed, except in demo/
+pnpm --dir demo test     # tests for changes in demo/
 pnpm check               # types, lint, format, unused code
 pnpm docs:check          # typechecks the code blocks in the docs
 pnpm test:ci             # the full test suite, slow
@@ -22,7 +23,7 @@ pnpm changeset           # required for changes that users notice
 - `src/`: the library.
 - `docs/`: the guides, published at stately.ai/docs. `docs/meta.json` sets their order.
 - `llms.txt`: the docs index that ships with the package.
-- `examples/<name>/index.ts`: one flat, self-contained directory per example. The test doubles `examples/mock-model.ts` and `examples/mock-judge.ts` are the only shared files.
+- `examples/<name>/index.ts`: one flat directory per example. An example imports only files in its own directory and other examples' exports. Tests also share the model doubles `examples/mock-model.ts` and `examples/mock-judge.ts`.
 
 ## Rules
 
