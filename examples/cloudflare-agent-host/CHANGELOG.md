@@ -1,5 +1,12 @@
 # @statelyai/example-cloudflare-agent-host
 
+## 0.0.1-alpha.32
+
+### Patch Changes
+
+- Updated dependencies [[`e6d1861`](https://github.com/statelyai/agent/commit/e6d18613d8303a565a5944eab4a7add02d03808e), [`46592f5`](https://github.com/statelyai/agent/commit/46592f52dbd3dab4c6ce863b0558c109a0a0f970)]:
+  - @statelyai/agent@2.0.0-alpha.44
+
 ## 0.0.1-alpha.31
 
 ### Patch Changes
