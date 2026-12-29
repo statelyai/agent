@@ -135,7 +135,6 @@ docs/superpowers
 
 .scratch
 CLAUDE.md
-AGENTS.md
 
 # check:dts fixture emit
 fixtures/**/dist-types
